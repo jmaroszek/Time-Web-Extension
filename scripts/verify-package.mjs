@@ -1,0 +1,123 @@
+import { readdir, readFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const releaseMode = process.argv.includes("--release");
+const expectedFiles = [
+  "content.js",
+  "icons/icon-16.png",
+  "icons/icon-32.png",
+  "icons/icon-48.png",
+  "icons/icon-128.png",
+  "manifest.json"
+].sort();
+const expectedMatches = ["http://*/*", "https://*/*"];
+const forbiddenManifestKeys = [
+  "action",
+  "background",
+  "commands",
+  "devtools_page",
+  "host_permissions",
+  "omnibox",
+  "optional_permissions",
+  "options_page",
+  "options_ui",
+  "permissions"
+];
+const forbiddenRuntimePatterns = [
+  [/(?:^|\W)fetch\s*\(/, "fetch"],
+  [/XMLHttpRequest/, "XMLHttpRequest"],
+  [/(?:^|\W)WebSocket\s*\(/, "WebSocket"],
+  [/(?:^|\W)EventSource\s*\(/, "EventSource"],
+  [/sendBeacon/, "sendBeacon"],
+  [/(?:local|session)Storage/, "web storage"],
+  [/(?:^|\W)indexedDB(?:\W|$)/, "IndexedDB"],
+  [/(?:^|\W)caches\s*\./, "Cache API"],
+  [/(?:^|\W)document\s*\.\s*cookie/, "cookies"],
+  [/(?:chrome|browser)\s*\.\s*(?:tabs|history|storage|cookies|webNavigation|webRequest|runtime)/, "privileged extension API"],
+  [/['"`](?:https?:)?\/\//, "remote URL literal"]
+];
+
+async function walk(relativeDirectory) {
+  const absoluteDirectory = path.join(root, relativeDirectory);
+  const entries = await readdir(absoluteDirectory, { withFileTypes: true });
+  const files = [];
+  for (const entry of entries) {
+    const relative = path.posix.join(relativeDirectory.replaceAll("\\", "/"), entry.name);
+    if (entry.isDirectory()) files.push(...await walk(relative));
+    else files.push(relative.replace(/^dist\/(?:chromium|firefox)\//, ""));
+  }
+  return files;
+}
+
+function verifyManifest(browser, manifest) {
+  if (manifest.manifest_version !== 3) throw new Error(`${browser}: manifest_version must be 3`);
+  if (manifest.incognito !== "not_allowed") throw new Error(`${browser}: private browsing must be disabled`);
+  for (const key of forbiddenManifestKeys) {
+    if (Object.hasOwn(manifest, key)) throw new Error(`${browser}: forbidden manifest key ${key}`);
+  }
+  if (!Array.isArray(manifest.content_scripts) || manifest.content_scripts.length !== 1) {
+    throw new Error(`${browser}: expected exactly one static content script`);
+  }
+  const contentScript = manifest.content_scripts[0];
+  if (JSON.stringify(contentScript.matches) !== JSON.stringify(expectedMatches)) {
+    throw new Error(`${browser}: content-script matches exceed HTTP/HTTPS scope`);
+  }
+  if (contentScript.all_frames !== false || contentScript.run_at !== "document_start") {
+    throw new Error(`${browser}: content script must be top-level and run at document_start`);
+  }
+  if (JSON.stringify(contentScript.js) !== JSON.stringify(["content.js"])) {
+    throw new Error(`${browser}: unexpected functional entry point`);
+  }
+
+  if (browser === "firefox") {
+    const gecko = manifest.browser_specific_settings?.gecko;
+    if (!gecko?.id) throw new Error("firefox: extension ID is required");
+    if (JSON.stringify(gecko.data_collection_permissions?.required) !== JSON.stringify(["none"])) {
+      throw new Error("firefox: data collection declaration must be exactly ['none']");
+    }
+  } else if (manifest.browser_specific_settings !== undefined) {
+    throw new Error("chromium: browser-specific Firefox metadata is not allowed");
+  }
+}
+
+const scripts = {};
+for (const browser of ["chromium", "firefox"]) {
+  const packageRoot = path.join(root, "dist", browser);
+  const actualFiles = (await walk(path.join("dist", browser))).sort();
+  if (JSON.stringify(actualFiles) !== JSON.stringify(expectedFiles)) {
+    throw new Error(`${browser}: unexpected package contents\n${actualFiles.join("\n")}`);
+  }
+
+  const manifest = JSON.parse(await readFile(path.join(packageRoot, "manifest.json"), "utf8"));
+  verifyManifest(browser, manifest);
+  scripts[browser] = await readFile(path.join(packageRoot, "content.js"), "utf8");
+
+  for (const [pattern, label] of forbiddenRuntimePatterns) {
+    if (pattern.test(scripts[browser])) {
+      throw new Error(`${browser}: runtime references forbidden capability: ${label}`);
+    }
+  }
+}
+
+if (scripts.chromium !== scripts.firefox) {
+  throw new Error("Chromium and Firefox functional code diverged");
+}
+
+const packageJson = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"));
+if (packageJson.dependencies && Object.keys(packageJson.dependencies).length > 0) {
+  throw new Error("Runtime dependencies are not allowed");
+}
+
+if (releaseMode) {
+  const metadata = JSON.parse(await readFile(path.join(root, "release", "metadata.json"), "utf8"));
+  const unresolved = Object.entries(metadata).filter(([, value]) => (
+    value === null || (typeof value === "string" && (value.includes("__") || value.endsWith(".invalid")))
+  ));
+  if (unresolved.length > 0) {
+    throw new Error(`Release metadata is unresolved: ${unresolved.map(([key]) => key).join(", ")}`);
+  }
+}
+
+console.log(`Verified both packages${releaseMode ? " for release" : ""}.`);

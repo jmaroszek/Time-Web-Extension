@@ -1,0 +1,38 @@
+{
+  "name": "time-browser-extension",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Privacy-reduced website integration for the local Time desktop app.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "build": "node scripts/build.mjs",
+    "verify": "node scripts/verify-package.mjs",
+    "verify:release": "node scripts/verify-package.mjs --release",
+    "lint:firefox": "web-ext lint --source-dir dist/firefox --warnings-as-errors",
+    "package": "npm run build && npm run verify && node scripts/package.mjs",
+    "test:e2e:chrome": "npm run package --silent && node tests/e2e/run.mjs chrome",
+    "test:e2e:firefox": "npm run package --silent && node tests/e2e/run.mjs firefox",
+    "check": "npm run typecheck && npm run test:coverage && npm run package && npm run lint:firefox"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.62.0",
+    "@types/node": "24.13.3",
+    "@vitest/coverage-v8": "4.1.10",
+    "esbuild": "0.25.12",
+    "jsdom": "27.4.0",
+    "selenium-webdriver": "4.46.0",
+    "typescript": "5.8.3",
+    "vitest": "4.1.10",
+    "web-ext": "10.5.0"
+  },
+  "overrides": {
+    "adm-zip": "0.6.0",
+    "shell-quote": "1.10.0"
+  }
+}

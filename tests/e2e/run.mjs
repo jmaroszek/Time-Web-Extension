@@ -1,0 +1,199 @@
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { copyFile, mkdtemp, readFile, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import {
+  Browser,
+  Builder,
+  By,
+  until
+} from "selenium-webdriver";
+import firefox from "selenium-webdriver/firefox.js";
+
+import { startFixtureServers } from "./site.mjs";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const browser = process.argv[2];
+const packageJson = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"));
+
+function findInstalled(candidates) {
+  return candidates.find((candidate) => existsSync(candidate));
+}
+
+function firefoxPath() {
+  return findInstalled([
+    process.env.TIME_TEST_FIREFOX,
+    "C:\\Program Files\\Mozilla Firefox\\firefox.exe",
+    "C:\\Program Files (x86)\\Mozilla Firefox\\firefox.exe"
+  ].filter(Boolean));
+}
+
+async function createFirefoxDriver(xpi, executable, privateWindow = false) {
+  const options = new firefox.Options().setBinary(executable);
+  if (privateWindow) options.addArguments("-private-window");
+  const driver = await new Builder()
+    .forBrowser(Browser.FIREFOX)
+    .setFirefoxOptions(options)
+    .setCapability("acceptInsecureCerts", true)
+    .build();
+  await driver.installAddon(xpi, true);
+  return driver;
+}
+
+async function titleContains(driver, expected, timeout = 2_000) {
+  try {
+    await driver.wait(until.titleContains(expected), timeout);
+  } catch (error) {
+    const [title, url] = await Promise.all([driver.getTitle(), driver.getCurrentUrl()]);
+    throw new Error(
+      `Timed out waiting for title to contain ${JSON.stringify(expected)}; `
+      + `current title=${JSON.stringify(title)}, url=${JSON.stringify(url)}`,
+      { cause: error }
+    );
+  }
+  return driver.getTitle();
+}
+
+async function titleEquals(driver, expected, timeout = 2_000) {
+  await driver.wait(until.titleIs(expected), timeout);
+  return driver.getTitle();
+}
+
+async function runSharedScenarios(driver, fixture) {
+  await driver.get(`${fixture.httpOrigin}/basic?token=private#secret`);
+  assert.equal(
+    await titleContains(driver, "TIME_URL_V1"),
+    `Basic [[TIME_URL_V1:${fixture.httpOrigin}/basic]]`
+  );
+
+  await driver.findElement(By.id("full-navigation")).click();
+  assert.equal(
+    await titleContains(driver, "/next]]"),
+    `Next [[TIME_URL_V1:${fixture.httpOrigin}/next]]`
+  );
+  await driver.navigate().back();
+  assert.equal(
+    await titleContains(driver, "/basic]]"),
+    `Basic [[TIME_URL_V1:${fixture.httpOrigin}/basic]]`
+  );
+  await driver.navigate().forward();
+  assert.equal(
+    await titleContains(driver, "/next]]"),
+    `Next [[TIME_URL_V1:${fixture.httpOrigin}/next]]`
+  );
+
+  await driver.get(`${fixture.httpOrigin}/spa`);
+  await titleContains(driver, "/spa]]");
+  await driver.findElement(By.id("push")).click();
+  const pushed = await titleContains(driver, "/spa-pushed]]", 1_500);
+  assert(!pushed.includes("token=private"));
+  assert(!pushed.includes("secret"));
+
+  await driver.findElement(By.id("replace")).click();
+  await titleContains(driver, "/spa-replaced]]", 1_500);
+
+  await driver.get(`${fixture.httpOrigin}/spa`);
+  const beforeQueryHash = await titleContains(driver, "/spa]]");
+  await driver.findElement(By.id("query-hash")).click();
+  await new Promise((resolve) => setTimeout(resolve, 650));
+  assert.equal(await driver.getTitle(), beforeQueryHash);
+
+  await driver.findElement(By.id("title-change")).click();
+  await titleEquals(driver, `Changed title [[TIME_URL_V1:${fixture.httpOrigin}/spa]]`);
+  await driver.findElement(By.id("rapid-title")).click();
+  await titleEquals(driver, `Final title [[TIME_URL_V1:${fixture.httpOrigin}/spa]]`);
+  await driver.findElement(By.id("remove-marker")).click();
+  assert.equal(
+    await titleContains(driver, "TIME_URL_V1"),
+    `Final title [[TIME_URL_V1:${fixture.httpOrigin}/spa]]`
+  );
+
+  const frame = await driver.findElement(By.id("child-frame"));
+  await driver.switchTo().frame(frame);
+  assert.equal(await driver.executeScript("return document.title"), "Frame");
+  await driver.switchTo().defaultContent();
+
+  await driver.get(`${fixture.httpOrigin}/no-title`);
+  assert.equal(
+    await titleContains(driver, "TIME_URL_V1"),
+    `[[TIME_URL_V1:${fixture.httpOrigin}/no-title]]`
+  );
+  await driver.findElement(By.id("create-title")).click();
+  await titleEquals(driver, `Created later [[TIME_URL_V1:${fixture.httpOrigin}/no-title]]`);
+
+  await driver.get(`${fixture.httpsOrigin}/basic?token=private#secret`);
+  assert.equal(
+    await titleContains(driver, "TIME_URL_V1"),
+    `Basic [[TIME_URL_V1:${fixture.httpsOrigin}/basic]]`
+  );
+
+  await driver.get(`${fixture.httpOrigin}/encoded%20path`);
+  assert.equal(
+    await titleContains(driver, "TIME_URL_V1"),
+    `Path fixture [[TIME_URL_V1:${fixture.httpOrigin}/encoded%20path]]`
+  );
+
+  const exactPath = `/long/${"a".repeat(4_096 - "/long/".length)}`;
+  await driver.get(`${fixture.httpOrigin}${exactPath}`);
+  assert((await driver.getTitle()).endsWith(`${fixture.httpOrigin}${exactPath}]]`));
+
+  const overlongPath = `/long/${"b".repeat(4_200)}`;
+  await driver.get(`${fixture.httpOrigin}${overlongPath}`);
+  const boundedTitle = await titleContains(driver, "TIME_URL_V1");
+  const boundedCandidate = boundedTitle.slice(
+    boundedTitle.lastIndexOf("[[TIME_URL_V1:") + "[[TIME_URL_V1:".length,
+    -2
+  );
+  assert.equal(boundedCandidate.slice(fixture.httpOrigin.length).length, 4_096);
+}
+
+const fixture = await startFixtureServers();
+const temporaryRoot = await mkdtemp(path.join(os.tmpdir(), "time-extension-e2e-"));
+let driver;
+try {
+  if (browser === "chrome") {
+    const { runChromiumScenarios } = await import("./chromium.mjs");
+    await runChromiumScenarios({ root, fixture, temporaryRoot });
+  } else if (browser === "firefox") {
+    const executable = firefoxPath();
+    if (!executable) throw new Error("Firefox is not installed; set TIME_TEST_FIREFOX to its executable.");
+    const xpi = path.join(temporaryRoot, "time-website-integration.xpi");
+    await copyFile(
+      path.join(
+        root,
+        "artifacts",
+        `time-website-integration-${packageJson.version}-firefox.zip`
+      ),
+      xpi
+    );
+    driver = await createFirefoxDriver(xpi, executable);
+    await runSharedScenarios(driver, fixture);
+    await driver.get("about:addons");
+    assert(!(await driver.getTitle()).includes("TIME_URL_V1"));
+    await driver.quit();
+    driver = await createFirefoxDriver(xpi, executable, true);
+    await driver.get(`${fixture.httpOrigin}/basic`);
+    assert(!(await driver.getTitle()).includes("TIME_URL_V1"));
+  } else {
+    throw new Error("Usage: node tests/e2e/run.mjs <chrome|firefox>");
+  }
+
+  const unexpectedRequests = fixture.requests.filter(({ pathname }) => ![
+    "/basic",
+    "/next",
+    "/spa",
+    "/frame.html",
+    "/no-title",
+    "/encoded%20path",
+    "/favicon.ico"
+  ].includes(pathname) && !pathname.startsWith("/long/"));
+  assert.deepEqual(unexpectedRequests, []);
+  console.log(`${browser} extension scenarios passed.`);
+} finally {
+  if (driver) await driver.quit().catch(() => undefined);
+  await fixture.close();
+  await rm(temporaryRoot, { recursive: true, force: true });
+}
