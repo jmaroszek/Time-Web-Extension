@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
+import { MAX_MARKER_CANDIDATE_LENGTH } from "../src/constants";
 import { INITIAL_RUNTIME_STATE } from "../src/title";
 import {
   composeTitle,
@@ -85,6 +86,37 @@ describe("title marker protocol", () => {
   ])("preserves invalid, unsupported, or non-terminal marker-like text: %s", (title) => {
     expect(splitTerminalV1Marker(title)).toEqual({ originalTitle: title, candidate: null });
   });
+
+  // The shared fixture proves both products agree on the *result*. These prove
+  // the scan terminates at all: a right-to-left walk that fails to retire its
+  // last opening spins forever instead of failing closed, which the fixture
+  // assertions cannot distinguish from a hang. Spec 16.2 requires the parser
+  // not to throw on hostile titles; looping is strictly worse than throwing.
+  it.each([
+    "[[not a url:TIME_URL_V1]]",
+    "[[ftp://example.com/a:TIME_URL_V1]]",
+    "[[[not a url:TIME_URL_V1]]",
+    "[[[[:TIME_URL_V1]]",
+    "[[:TIME_URL_V1]]",
+    "[:TIME_URL_V1]]",
+    ":TIME_URL_V1]]",
+    "[[https://example.com/a?secret=1:TIME_URL_V1]]"
+  ])("terminates and fails closed on a bracket-leading invalid marker: %s", (title) => {
+    expect(splitTerminalV1Marker(title)).toEqual({ originalTitle: title, candidate: null });
+  }, 1_000);
+
+  it("abandons the scan once a widening candidate exceeds the ceiling", () => {
+    const oversized = `[[https://example.com/${"a".repeat(MAX_MARKER_CANDIDATE_LENGTH)}:TIME_URL_V1]]`;
+    expect(splitTerminalV1Marker(oversized)).toEqual({
+      originalTitle: oversized,
+      candidate: null
+    });
+  }, 1_000);
+
+  it("scans a title packed with openings without quadratic URL parsing", () => {
+    const packed = `x${"[[".repeat(2_000)}:TIME_URL_V1]]`;
+    expect(splitTerminalV1Marker(packed)).toEqual({ originalTitle: packed, candidate: null });
+  }, 1_000);
 
   it("removes only one terminal marker when older marker text is embedded", () => {
     const title = "Page [[https://old.example/a:TIME_URL_V1]] [[https://example.com/a:TIME_URL_V1]]";

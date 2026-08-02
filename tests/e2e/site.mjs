@@ -37,6 +37,7 @@ function fixture(pathname) {
           <button id="title-change">Title</button>
           <button id="rapid-title">Rapid title</button>
           <button id="remove-marker">Remove marker</button>
+          <button id="hostile-title">Hostile marker title</button>
           <iframe id="child-frame" src="/frame.html"></iframe>
         `,
         `
@@ -58,7 +59,19 @@ function fixture(pathname) {
             document.title = 'Final title';
           });
           document.querySelector('#remove-marker').addEventListener('click', () => {
-            document.title = document.title.replace(/ \\[\\[TIME_URL_V1:.*\\]\\]$/, '');
+            const before = document.title;
+            const stripped = before.replace(/ ?\\[\\[.*:TIME_URL_V1\\]\\]$/, '');
+            // Recorded so the suite can prove the page really stripped the
+            // marker. This handler once targeted the superseded prefix grammar
+            // and silently removed nothing, leaving the assertion vacuous.
+            window.markerRemovalStripped = stripped !== before;
+            document.title = stripped;
+          });
+          document.querySelector('#hostile-title').addEventListener('click', () => {
+            // A terminal suffix whose only candidate is invalid, opening the
+            // title so there is no "[[" left of it. The right-to-left scan must
+            // retire that last opening and fail closed rather than spin.
+            document.title = '[[not a url:TIME_URL_V1]]';
           });
           window.scheduleHiddenPathChange = () => {
             setTimeout(() => history.pushState({}, '', '/hidden-path'), 100);

@@ -107,9 +107,24 @@ async function runSharedScenarios(driver, fixture) {
   await titleEquals(driver, `Final title [[${fixture.httpOrigin}/spa:TIME_URL_V1]]`);
   await driver.findElement(By.id("remove-marker")).click();
   assert.equal(
+    await driver.executeScript("return window.markerRemovalStripped"),
+    true,
+    "Fixture did not actually strip the marker; the restore assertion would be vacuous"
+  );
+  assert.equal(
     await titleContains(driver, "TIME_URL_V1"),
     `Final title [[${fixture.httpOrigin}/spa:TIME_URL_V1]]`
   );
+
+  // A hostile terminal marker must fail closed and stay responsive. On a parser
+  // whose scan cannot retire its last "[[", this spins the page's main thread
+  // and every assertion below times out instead of failing cleanly.
+  await driver.findElement(By.id("hostile-title")).click();
+  await titleEquals(
+    driver,
+    `[[not a url:TIME_URL_V1]] [[${fixture.httpOrigin}/spa:TIME_URL_V1]]`
+  );
+  assert.equal(await driver.executeScript("return 1 + 1"), 2, "Page main thread is blocked");
 
   const frame = await driver.findElement(By.id("child-frame"));
   await driver.switchTo().frame(frame);

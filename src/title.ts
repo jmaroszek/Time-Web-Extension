@@ -10,6 +10,9 @@ export type RuntimeState = {
   lastReducedUrl: string | null;
   lastWrittenTitle: string | null;
   lastCleanTitle: string;
+  // Spec 5.3 requires this ephemeral safety signal even though v1 has no
+  // reader: it is deliberately never added to the marker, persisted, logged,
+  // or reported. It is specified state, not a leftover -- do not drop it.
   pathnameWasTruncated: boolean;
   pollTimer: number | null;
 };
@@ -34,6 +37,15 @@ export const INITIAL_RUNTIME_STATE: RuntimeState = {
 
 function isValidExtensionCandidate(candidate: string): boolean {
   if (!candidate || candidate.length > MAX_MARKER_CANDIDATE_LENGTH) {
+    return false;
+  }
+
+  // A candidate that passes must equal `origin + pathname`, and `URL.origin`
+  // always serializes its scheme in lowercase. Anything else -- an uppercase
+  // scheme, a leading space the URL parser would strip -- fails the round-trip
+  // check below anyway, so this prefix test only skips work, never a match. It
+  // keeps a title packed with "[[" from paying for one URL parse per opening.
+  if (!candidate.startsWith("http")) {
     return false;
   }
 
@@ -63,18 +75,19 @@ export function splitTerminalV1Marker(title: string): TerminalMarkerSplit {
   // validation decide; widening candidates can only get longer, so an
   // over-length candidate ends the search.
   const candidateEnd = title.length - MARKER_SUFFIX.length;
-  let searchFrom = candidateEnd;
 
-  for (;;) {
-    const markerStart = title.lastIndexOf(MARKER_OPEN, searchFrom - 1);
-    if (markerStart < 0) {
-      return { originalTitle: title, candidate: null };
-    }
+  // Time's parser uses Python's rfind(sub, 0, searchFrom), which requires the
+  // whole opening below searchFrom and reports -1 on an empty range. JS
+  // lastIndexOf constrains only the match's start index and clamps a negative
+  // fromIndex to 0, so the naive translation re-finds index 0 forever on a
+  // title that opens with "[[". Subtracting the opening's length restores the
+  // exclusive-end range, and the loop condition keeps fromIndex off the clamp.
+  for (let searchFrom = candidateEnd; searchFrom >= MARKER_OPEN.length; ) {
+    const markerStart = title.lastIndexOf(MARKER_OPEN, searchFrom - MARKER_OPEN.length);
+    if (markerStart < 0) break;
 
     const candidate = title.slice(markerStart + MARKER_OPEN.length, candidateEnd);
-    if (candidate.length > MAX_MARKER_CANDIDATE_LENGTH) {
-      return { originalTitle: title, candidate: null };
-    }
+    if (candidate.length > MAX_MARKER_CANDIDATE_LENGTH) break;
 
     if (isValidExtensionCandidate(candidate)) {
       const ownedSeparatorLength =
@@ -87,6 +100,8 @@ export function splitTerminalV1Marker(title: string): TerminalMarkerSplit {
 
     searchFrom = markerStart;
   }
+
+  return { originalTitle: title, candidate: null };
 }
 
 export function composeTitle(originalTitle: string, reducedUrl: string): string {

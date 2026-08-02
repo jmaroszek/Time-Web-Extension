@@ -88,9 +88,24 @@ async function runFunctionalScenarios(page, fixture) {
   await titleEquals(page, `Final title [[${fixture.httpOrigin}/spa:TIME_URL_V1]]`);
   await page.locator("#remove-marker").click();
   assert.equal(
+    await page.evaluate(() => window.markerRemovalStripped),
+    true,
+    "Fixture did not actually strip the marker; the restore assertion would be vacuous"
+  );
+  assert.equal(
     await titleContains(page, "TIME_URL_V1"),
     `Final title [[${fixture.httpOrigin}/spa:TIME_URL_V1]]`
   );
+
+  // A hostile terminal marker must fail closed and stay responsive. On a parser
+  // whose scan cannot retire its last "[[", this spins the page's main thread
+  // and every assertion below times out instead of failing cleanly.
+  await page.locator("#hostile-title").click();
+  await titleEquals(
+    page,
+    `[[not a url:TIME_URL_V1]] [[${fixture.httpOrigin}/spa:TIME_URL_V1]]`
+  );
+  assert.equal(await page.evaluate(() => 1 + 1), 2, "Page main thread is blocked");
 
   const frame = page.frames().find((candidate) => candidate.url().endsWith("/frame.html"));
   assert(frame, "Iframe fixture did not load");
