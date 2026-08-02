@@ -25,7 +25,9 @@ export function browserEnvironment(): ContentScriptEnvironment {
     document,
     location,
     MutationObserver,
-    queueMicrotask
+    // Bound to the window: the browser rejects this WebIDL operation with
+    // "Illegal Invocation" when it is called with the environment as receiver.
+    queueMicrotask: window.queueMicrotask.bind(window)
   };
 }
 
