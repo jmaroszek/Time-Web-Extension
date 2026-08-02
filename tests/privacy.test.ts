@@ -32,6 +32,25 @@ describe("privacy surface", () => {
     }
   });
 
+  it("accurately declares Firefox's local handoff and ESR floor", async () => {
+    const manifest = JSON.parse(
+      await readFile(path.join(root, "manifests", "firefox.json"), "utf8")
+    );
+    const metadata = JSON.parse(
+      await readFile(path.join(root, "release", "metadata.json"), "utf8")
+    );
+    const gecko = manifest.browser_specific_settings.gecko;
+
+    expect(gecko.id).toMatch(/^\{[0-9a-f-]{36}\}$/i);
+    expect(metadata.firefoxExtensionId).toBe(gecko.id);
+    expect(gecko.strict_min_version).toBe("140.0");
+    expect(manifest.browser_specific_settings.gecko_android.strict_min_version).toBe("142.0");
+    expect(gecko.data_collection_permissions.required).toEqual([
+      "browsingActivity",
+      "websiteContent"
+    ]);
+  });
+
   it("declares no runtime npm dependencies", async () => {
     const packageJson = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"));
     expect(packageJson.dependencies).toBeUndefined();
@@ -65,4 +84,3 @@ describe("privacy surface", () => {
     expect(source).not.toContain("history.replaceState =");
   });
 });
-

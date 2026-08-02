@@ -6,6 +6,14 @@ import { compareProtocolFixture } from "./protocol-parity.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const releaseMode = process.argv.includes("--release");
+const releaseStore = process.argv
+  .find((argument) => argument.startsWith("--store="))
+  ?.slice("--store=".length) ?? "all";
+const releasePhase = process.argv
+  .find((argument) => argument.startsWith("--phase="))
+  ?.slice("--phase=".length) ?? "published";
+const validReleaseStores = new Set(["all", "chrome", "edge", "firefox"]);
+const validReleasePhases = new Set(["submission", "published"]);
 const expectedFiles = [
   "content.js",
   "icons/icon-16.png",
@@ -76,8 +84,17 @@ function verifyManifest(browser, manifest) {
   if (browser === "firefox") {
     const gecko = manifest.browser_specific_settings?.gecko;
     if (!gecko?.id) throw new Error("firefox: extension ID is required");
-    if (JSON.stringify(gecko.data_collection_permissions?.required) !== JSON.stringify(["none"])) {
-      throw new Error("firefox: data collection declaration must be exactly ['none']");
+    if (gecko.strict_min_version !== "140.0") {
+      throw new Error("firefox: strict_min_version must preserve Firefox 140 ESR support");
+    }
+    if (manifest.browser_specific_settings?.gecko_android?.strict_min_version !== "142.0") {
+      throw new Error("firefox: gecko_android floor must match data-consent support in Firefox 142");
+    }
+    const expectedData = ["browsingActivity", "websiteContent"];
+    if (JSON.stringify(gecko.data_collection_permissions?.required) !== JSON.stringify(expectedData)) {
+      throw new Error(
+      "firefox: data collection declaration must disclose browsingActivity and websiteContent"
+      );
     }
   } else if (manifest.browser_specific_settings !== undefined) {
     throw new Error("chromium: browser-specific Firefox metadata is not allowed");
@@ -85,6 +102,7 @@ function verifyManifest(browser, manifest) {
 }
 
 const scripts = {};
+const manifests = {};
 for (const browser of ["chromium", "firefox"]) {
   const packageRoot = path.join(root, "dist", browser);
   const actualFiles = (await walk(path.join("dist", browser))).sort();
@@ -94,6 +112,7 @@ for (const browser of ["chromium", "firefox"]) {
 
   const manifest = JSON.parse(await readFile(path.join(packageRoot, "manifest.json"), "utf8"));
   verifyManifest(browser, manifest);
+  manifests[browser] = manifest;
   scripts[browser] = await readFile(path.join(packageRoot, "content.js"), "utf8");
 
   for (const [pattern, label] of forbiddenRuntimePatterns) {
@@ -113,12 +132,57 @@ if (packageJson.dependencies && Object.keys(packageJson.dependencies).length > 0
 }
 
 if (releaseMode) {
+  if (!validReleaseStores.has(releaseStore)) {
+    throw new Error(`Unknown release store: ${releaseStore}`);
+  }
+  if (!validReleasePhases.has(releasePhase)) {
+    throw new Error(`Unknown release phase: ${releasePhase}`);
+  }
+
   const metadata = JSON.parse(await readFile(path.join(root, "release", "metadata.json"), "utf8"));
-  const unresolved = Object.entries(metadata).filter(([, value]) => (
-    value === null || (typeof value === "string" && (value.includes("__") || value.endsWith(".invalid")))
-  ));
+  const requiredKeys = new Set(["publisher"]);
+  if (releaseStore === "all" || releaseStore === "firefox") {
+    requiredKeys.add("firefoxExtensionId");
+  }
+  if (releasePhase === "published") {
+    if (releaseStore === "all" || releaseStore === "chrome") requiredKeys.add("chromeWebStoreUrl");
+    if (releaseStore === "all" || releaseStore === "edge") requiredKeys.add("edgeAddonsUrl");
+    if (releaseStore === "all" || releaseStore === "firefox") requiredKeys.add("firefoxAddonsUrl");
+  }
+  const unresolved = [...requiredKeys].filter((key) => {
+    const value = metadata[key];
+    return value === null
+      || value === undefined
+      || typeof value !== "string"
+      || value.trim().length === 0
+      || value.includes("__")
+      || value.endsWith(".invalid");
+  });
   if (unresolved.length > 0) {
-    throw new Error(`Release metadata is unresolved: ${unresolved.map(([key]) => key).join(", ")}`);
+    throw new Error(`Release metadata is unresolved: ${unresolved.join(", ")}`);
+  }
+
+  for (const key of ["chromeWebStoreUrl", "edgeAddonsUrl", "firefoxAddonsUrl"]) {
+    if (!requiredKeys.has(key)) continue;
+    let url;
+    try {
+      url = new URL(metadata[key]);
+    } catch {
+      throw new Error(`Release metadata ${key} must be a valid HTTPS URL`);
+    }
+    if (url.protocol !== "https:") {
+      throw new Error(`Release metadata ${key} must be a valid HTTPS URL`);
+    }
+  }
+
+  if (requiredKeys.has("firefoxExtensionId")) {
+    if (!/^\{[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\}$/i
+      .test(metadata.firefoxExtensionId)) {
+      throw new Error("Release metadata firefoxExtensionId must be a UUID in braces");
+    }
+    if (metadata.firefoxExtensionId !== manifests.firefox.browser_specific_settings.gecko.id) {
+      throw new Error("Firefox extension ID differs between release metadata and the built manifest");
+    }
   }
 
   // A release ships a grammar the desktop parser must already accept, so the
@@ -139,4 +203,5 @@ if (releaseMode) {
   console.log(`Protocol fixture matches ${parity.repository}.`);
 }
 
-console.log(`Verified both packages${releaseMode ? " for release" : ""}.`);
+const releaseLabel = releaseMode ? ` for ${releaseStore} ${releasePhase}` : "";
+console.log(`Verified both packages${releaseLabel}.`);

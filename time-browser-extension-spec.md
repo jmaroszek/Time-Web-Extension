@@ -51,7 +51,7 @@ The v1 extension MUST NOT:
 
 - communicate directly with the Time desktop app;
 - use native messaging, localhost HTTP, WebSockets, custom protocols, or any network transport;
-- collect, upload, synchronize, or retain browsing activity;
+- persist, upload, synchronize, sell, or share browsing activity with the developer or third parties;
 - become a browser-history database;
 - inspect page text, form fields, passwords, cookies, storage, requests, responses, downloads, or clipboard data;
 - expose query parameters or URL fragments;
@@ -146,7 +146,7 @@ type RuntimeState = {
 };
 ```
 
-This state MUST NOT be persisted or transmitted. `pathnameWasTruncated` is an internal safety signal only in v1; it is not added to the title marker and MUST NOT trigger telemetry or logging of the path.
+This state MUST NOT be persisted or exposed beyond the content script. `pathnameWasTruncated` is an internal safety signal only in v1; it is not added to the title marker and MUST NOT trigger telemetry or logging of the path.
 
 ### 5.4 Desktop parse result
 
@@ -281,7 +281,8 @@ The extension does not:
 
 - send network requests;
 - contact Time directly;
-- collect, store, upload, sell, or share browsing data;
+- persist browsing data or send it over a network;
+- upload browsing data to the developer or sell or share it with third parties;
 - use analytics, advertising, telemetry, crash-report uploads, or remote code;
 - operate in private browsing.
 
@@ -401,13 +402,27 @@ Conceptual Firefox-only metadata:
 {
   "browser_specific_settings": {
     "gecko": {
-      "id": "website-integration@time.local"
+      "id": "{stable-production-guid}",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": ["browsingActivity", "websiteContent"]
+      }
+    },
+    "gecko_android": {
+      "strict_min_version": "142.0"
     }
   }
 }
 ```
 
-The final production ID MUST be stable and owned by Time; the example above is a placeholder, not a release identifier.
+The final production ID MUST be stable and owned by Time. Firefox declares
+`browsingActivity` because the origin and path leave the local browser through
+the title marker, and `websiteContent` because the extension reads and
+preserves the page title. These declarations describe the local handoff; they
+do not add runtime API permissions or imply remote collection. Firefox 140 is
+the desktop floor for Mozilla's built-in data-consent experience; Firefox for
+Android uses 142 for the same reason. AMO distribution MUST remain desktop-only
+because the companion Time application is a Windows desktop product.
 
 Firefox blocks content scripts on some protected pages and domains. This is expected. Time falls back to browser-application tracking when no marker is available.
 
@@ -703,7 +718,7 @@ dist/chromium/   # Chrome, Edge, Brave, Opera
 dist/firefox/    # Firefox
 ```
 
-Each directory must be a self-contained, unpacked extension package with no development-only source maps that reveal local paths or include unnecessary source. Release archives SHOULD be generated reproducibly from these directories.
+Each directory must be a self-contained, unpacked extension package with no development-only source maps that reveal local paths or include unnecessary source. Release archives SHOULD be generated reproducibly from these directories. Because Firefox receives an esbuild-bundled `content.js`, packaging MUST also create a deterministic human-readable source archive containing the TypeScript, pinned lockfile, open-source build tooling, and exact reproduction instructions required by AMO review.
 
 ### 18.2 Package targets
 
@@ -722,7 +737,7 @@ The project maintains two generated packages from one functional implementation,
 Before store submission:
 
 1. Run unit, integration, manifest, privacy, and cross-browser tests.
-2. Inspect both final package contents.
+2. Inspect both final package contents and the Firefox source-review archive.
 3. Confirm no unexpected permission or host scope.
 4. Confirm no background entry, network endpoint, remote code, telemetry, or storage API.
 5. Confirm private-browsing exclusion in package metadata and browser behavior.
@@ -850,7 +865,7 @@ V1 is accepted only when all of the following pass:
 
 ### 21.1 Short store disclosure
 
-> Time Website Integration has one purpose: it adds the current website's origin and path to the browser window title so the local Time desktop app can identify the website and make a privacy-reduced path available locally. It excludes query parameters and URL fragments. The extension does not collect, store, upload, sell, or transmit browsing data; use analytics, advertising, telemetry, or remote code; or run in private browsing windows. Time desktop v1 derives the website domain and discards the raw origin and path.
+> Time Website Integration has one purpose: it adds the current website's origin and path to the browser window title so the local Time desktop app can identify the website and make a privacy-reduced path available locally. It excludes query parameters and URL fragments. This is a local handoff to Time: the extension does not persist the browsing data, send it over a network, upload it to the developer, or sell or share it with third parties. It does not use analytics, advertising, telemetry, or remote code or run in private browsing windows. Time desktop v1 derives the website domain and discards the raw origin and path.
 
 ### 21.2 Site-access explanation
 
@@ -860,7 +875,12 @@ V1 is accepted only when all of the following pass:
 
 > Time excludes query parameters and fragments, but website paths can still contain private information. The path is placed in the operating-system-visible browser title. Private browsing is excluded. Time desktop v1 derives the website domain and discards the raw origin and path; it does not retain path history. Time's desktop privacy settings separately determine whether the ordinary page title is stored.
 
-Public documentation and store listings MUST NOT overstate privacy by saying the extension has no access to browsing data. It necessarily reads the current origin, pathname, and title. The accurate claim is that it does not collect, persist, upload, or transmit that data.
+Public documentation and store listings MUST NOT overstate privacy by saying
+the extension has no access to or does not transmit browsing data. It reads the
+current origin, pathname, and title and deliberately hands them to the local
+Time product through the OS-visible browser title. The accurate claim is that
+it does not persist the raw origin/path, send browsing data over a network,
+upload it to the developer, or sell or share it with third parties.
 
 ## 22. Recommended v1 scope
 

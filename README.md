@@ -42,6 +42,11 @@ The extension has one shared functional implementation for Chrome, Edge, Brave, 
 
 Broad HTTP/HTTPS site access is still required so the content script can run automatically. Browser permission text describes what such access could technically allow; the packaged implementation is intentionally narrower and is checked during every build.
 
+The title marker is a local handoff to Time. Browser stores classify the origin,
+path, and preserved title as handled browsing data even though the extension
+does not persist it or send it over a network. See [PRIVACY.md](PRIVACY.md) for
+the exact data flow and store declarations.
+
 ## Development
 
 Requirements:
@@ -67,6 +72,9 @@ npm test
 npm run test:coverage
 npm run build
 npm run verify
+npm run verify:submission:chrome
+npm run verify:submission:firefox
+npm run verify:release
 npm run lint:firefox
 npm run package
 npm run test:e2e:chrome
@@ -88,26 +96,43 @@ dist/chromium/
 dist/firefox/
 ```
 
-`npm run package` writes deterministic store-upload ZIP files and SHA-256 metadata under `artifacts/`. Generated outputs are not committed.
+`npm run package` writes deterministic Chromium and Firefox store-upload ZIP
+files, a deterministic human-readable source ZIP for Firefox review, and
+SHA-256 metadata under `artifacts/`. Generated outputs are not committed. The
+source-review build instructions are in [SOURCE_REVIEW.md](SOURCE_REVIEW.md).
 
 For local inspection, load `dist/chromium` as an unpacked extension from the Chromium extension manager. In Firefox, use `about:debugging` to load `dist/firefox/manifest.json` temporarily.
 
 ## Release policy
 
-Supported releases are the current stable versions of Chrome, Edge, Brave, Opera, Firefox, and the current Firefox ESR on Windows. Firefox 142 is the manifest floor because earlier releases do not understand the required AMO data-collection declaration.
+Supported releases are the current stable versions of Chrome, Edge, Brave,
+Opera, Firefox, and the current Firefox ESR on Windows. Firefox 140 is the
+manifest floor because it is the first desktop version with Mozilla's built-in
+data-collection consent experience. The Firefox for Android floor is 142, when
+the same consent experience became available there; AMO should list this
+desktop-companion extension for desktop Firefox only.
 
 Before a public release:
 
-1. Replace every placeholder in `release/metadata.json`, including the stable Firefox ID and store ownership metadata.
-2. Run `npm audit`, `npm run check`, both real-browser suites, and `npm run verify:release`.
-   `npm run verify:release` refuses unless a Time desktop checkout is present and its
+1. Replace the publisher placeholder in `release/metadata.json` and confirm the
+   stable Firefox ID before the first submission. Store URLs remain `null` until
+   each store creates its listing.
+2. Run `npm audit`, `npm run check`, both real-browser suites,
+   `npm run verify:submission:chrome`, and
+   `npm run verify:submission:firefox`.
+   Submission verification refuses unless a Time desktop checkout is present and its
    copy of the shared protocol fixture is identical to this one. Point `TIME_DESKTOP_REPO`
    at that checkout when it is not a sibling directory. `npm run check` only skips the
    comparison so the extension stays buildable on its own; a release may not.
-3. Inspect both unpacked packages and both deterministic archives.
+3. Inspect both unpacked packages, both store archives, and the Firefox source
+   archive.
 4. Confirm the permissions shown by each browser match the disclosures in [PRIVACY.md](PRIVACY.md).
 5. Smoke-test the exact reviewed or signed package in Chrome, Edge, Brave, Opera, and Firefox, including private-browsing exclusion.
-6. Record the package hashes, source revision, browser versions, store versions, and manual results.
+6. After Chrome and Firefox assign listing URLs, record them in
+   `release/metadata.json` and run `npm run verify:release`. Edge metadata is
+   checked only by an explicit `--store=edge` release verification, so it does
+   not block a Chrome-and-Firefox release.
+7. Record the package hashes, source revision, browser versions, store versions, and manual results.
 
 Publisher accounts, production IDs, store URLs, signing, submission, and signed-package approval are owner-run release gates.
 

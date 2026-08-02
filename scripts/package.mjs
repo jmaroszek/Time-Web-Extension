@@ -33,6 +33,31 @@ async function collectFiles(directory, prefix = "") {
   return files.sort((left, right) => left.name.localeCompare(right.name));
 }
 
+async function collectSourceFiles() {
+  const files = [];
+  const rootFiles = [
+    ".npmrc",
+    "LICENSE.md",
+    "PRIVACY.md",
+    "README.md",
+    "SOURCE_REVIEW.md",
+    "package-lock.json",
+    "package.json",
+    "time-browser-extension-spec.md",
+    "tsconfig.json",
+    "vitest.config.ts"
+  ];
+  const sourceDirectories = ["icons", "manifests", "release", "scripts", "src", "tests"];
+
+  for (const name of rootFiles) {
+    files.push({ name, data: await readFile(path.join(root, name)) });
+  }
+  for (const directory of sourceDirectories) {
+    files.push(...await collectFiles(path.join(root, directory), directory));
+  }
+  return files.sort((left, right) => left.name.localeCompare(right.name));
+}
+
 function createStoredZip(files) {
   const localParts = [];
   const centralParts = [];
@@ -118,13 +143,24 @@ for (const browser of ["chromium", "firefox"]) {
   });
 }
 
+const sourceFilename = `time-website-integration-${packageJson.version}-source.zip`;
+const sourceOutput = path.join(artifactsRoot, sourceFilename);
+await rm(sourceOutput, { force: true });
+const sourceArchive = createStoredZip(await collectSourceFiles());
+await writeFile(sourceOutput, sourceArchive);
+const sourceArtifact = {
+  filename: sourceFilename,
+  sha256: createHash("sha256").update(sourceArchive).digest("hex")
+};
+
 const revision = git(["rev-parse", "HEAD"]);
 const status = git(["status", "--porcelain"]);
 const releaseManifest = {
   version: packageJson.version,
   sourceRevision: revision,
   sourceDirty: status === null || status.length > 0,
-  artifacts: generatedArtifacts
+  artifacts: generatedArtifacts,
+  source: sourceArtifact
 };
 await writeFile(
   path.join(artifactsRoot, "release-manifest.json"),
@@ -135,3 +171,4 @@ await writeFile(
 for (const artifact of generatedArtifacts) {
   console.log(`${artifact.sha256}  ${artifact.filename}`);
 }
+console.log(`${sourceArtifact.sha256}  ${sourceArtifact.filename}`);
