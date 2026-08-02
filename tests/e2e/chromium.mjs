@@ -47,49 +47,49 @@ async function runFunctionalScenarios(page, fixture) {
   await page.goto(`${fixture.httpOrigin}/basic?token=private#secret`);
   assert.equal(
     await titleContains(page, "TIME_URL_V1"),
-    `Basic [[TIME_URL_V1:${fixture.httpOrigin}/basic]]`
+    `Basic [[${fixture.httpOrigin}/basic:TIME_URL_V1]]`
   );
 
   await page.locator("#full-navigation").click();
   assert.equal(
-    await titleContains(page, "/next]]"),
-    `Next [[TIME_URL_V1:${fixture.httpOrigin}/next]]`
+    await titleContains(page, "/next:TIME_URL_V1]]"),
+    `Next [[${fixture.httpOrigin}/next:TIME_URL_V1]]`
   );
   await page.goBack();
   assert.equal(
-    await titleContains(page, "/basic]]"),
-    `Basic [[TIME_URL_V1:${fixture.httpOrigin}/basic]]`
+    await titleContains(page, "/basic:TIME_URL_V1]]"),
+    `Basic [[${fixture.httpOrigin}/basic:TIME_URL_V1]]`
   );
   await page.goForward();
   assert.equal(
-    await titleContains(page, "/next]]"),
-    `Next [[TIME_URL_V1:${fixture.httpOrigin}/next]]`
+    await titleContains(page, "/next:TIME_URL_V1]]"),
+    `Next [[${fixture.httpOrigin}/next:TIME_URL_V1]]`
   );
 
   await page.goto(`${fixture.httpOrigin}/spa`);
-  await titleContains(page, "/spa]]");
+  await titleContains(page, "/spa:TIME_URL_V1]]");
   await page.locator("#push").click();
-  const pushed = await titleContains(page, "/spa-pushed]]", 1_500);
+  const pushed = await titleContains(page, "/spa-pushed:TIME_URL_V1]]", 1_500);
   assert(!pushed.includes("token=private"));
   assert(!pushed.includes("secret"));
 
   await page.locator("#replace").click();
-  await titleContains(page, "/spa-replaced]]", 1_500);
+  await titleContains(page, "/spa-replaced:TIME_URL_V1]]", 1_500);
 
   await page.goto(`${fixture.httpOrigin}/spa`);
-  const beforeQueryHash = await titleContains(page, "/spa]]");
+  const beforeQueryHash = await titleContains(page, "/spa:TIME_URL_V1]]");
   await page.locator("#query-hash").click();
   await page.waitForTimeout(650);
   assert.equal(await page.title(), beforeQueryHash);
 
   await page.locator("#title-change").click();
-  await titleEquals(page, `Changed title [[TIME_URL_V1:${fixture.httpOrigin}/spa]]`);
+  await titleEquals(page, `Changed title [[${fixture.httpOrigin}/spa:TIME_URL_V1]]`);
   await page.locator("#rapid-title").click();
-  await titleEquals(page, `Final title [[TIME_URL_V1:${fixture.httpOrigin}/spa]]`);
+  await titleEquals(page, `Final title [[${fixture.httpOrigin}/spa:TIME_URL_V1]]`);
   await page.locator("#remove-marker").click();
   assert.equal(
     await titleContains(page, "TIME_URL_V1"),
-    `Final title [[TIME_URL_V1:${fixture.httpOrigin}/spa]]`
+    `Final title [[${fixture.httpOrigin}/spa:TIME_URL_V1]]`
   );
 
   const frame = page.frames().find((candidate) => candidate.url().endsWith("/frame.html"));
@@ -99,40 +99,44 @@ async function runFunctionalScenarios(page, fixture) {
   await page.goto(`${fixture.httpOrigin}/no-title`);
   assert.equal(
     await titleContains(page, "TIME_URL_V1"),
-    `[[TIME_URL_V1:${fixture.httpOrigin}/no-title]]`
+    `[[${fixture.httpOrigin}/no-title:TIME_URL_V1]]`
   );
   await page.locator("#create-title").click();
-  await titleEquals(page, `Created later [[TIME_URL_V1:${fixture.httpOrigin}/no-title]]`);
+  await titleEquals(page, `Created later [[${fixture.httpOrigin}/no-title:TIME_URL_V1]]`);
 
   await page.goto(`${fixture.httpsOrigin}/basic?token=private#secret`);
   assert.equal(
     await titleContains(page, "TIME_URL_V1"),
-    `Basic [[TIME_URL_V1:${fixture.httpsOrigin}/basic]]`
+    `Basic [[${fixture.httpsOrigin}/basic:TIME_URL_V1]]`
   );
 
   await page.goto(`${fixture.httpOrigin}/encoded%20path`);
   assert.equal(
     await titleContains(page, "TIME_URL_V1"),
-    `Path fixture [[TIME_URL_V1:${fixture.httpOrigin}/encoded%20path]]`
+    `Path fixture [[${fixture.httpOrigin}/encoded%20path:TIME_URL_V1]]`
   );
 
   const exactPath = `/long/${"a".repeat(4_096 - "/long/".length)}`;
   await page.goto(`${fixture.httpOrigin}${exactPath}`);
-  assert((await page.title()).endsWith(`${fixture.httpOrigin}${exactPath}]]`));
+  assert(
+    (await page.title()).endsWith(
+      `${fixture.httpOrigin}${exactPath}:TIME_URL_V1]]`
+    )
+  );
 
   const overlongPath = `/long/${"b".repeat(4_200)}`;
   await page.goto(`${fixture.httpOrigin}${overlongPath}`);
   const boundedTitle = await titleContains(page, "TIME_URL_V1");
   const boundedCandidate = boundedTitle.slice(
-    boundedTitle.lastIndexOf("[[TIME_URL_V1:") + "[[TIME_URL_V1:".length,
-    -2
+    boundedTitle.lastIndexOf("[[") + "[[".length,
+    -":TIME_URL_V1]]".length
   );
   assert.equal(boundedCandidate.slice(fixture.httpOrigin.length).length, 4_096);
 }
 
 async function runVisibilityScenarios(context, page, fixture) {
   await page.goto(`${fixture.httpOrigin}/spa`);
-  await titleContains(page, "/spa]]");
+  await titleContains(page, "/spa:TIME_URL_V1]]");
 
   const pageCreated = context.waitForEvent("page");
   const session = await context.newCDPSession(page);
@@ -143,19 +147,19 @@ async function runVisibilityScenarios(context, page, fixture) {
   });
   const secondPage = await pageCreated;
   await secondPage.bringToFront();
-  await titleContains(secondPage, "/basic]]");
+  await titleContains(secondPage, "/basic:TIME_URL_V1]]");
   const visibilityState = await page.evaluate(() => document.visibilityState);
   await page.evaluate(() => window.scheduleHiddenPathChange());
   await secondPage.waitForTimeout(700);
   const hiddenTitle = await page.title();
   if (visibilityState === "hidden") {
-    assert(hiddenTitle.endsWith("/spa]]"), `Hidden tab polled continuously: ${hiddenTitle}`);
+    assert(hiddenTitle.endsWith("/spa:TIME_URL_V1]]"), `Hidden tab polled continuously: ${hiddenTitle}`);
   } else {
     console.warn("Chromium automation kept both targets visible; hidden-tab timing remains a manual release smoke gate.");
   }
 
   await page.bringToFront();
-  await titleContains(page, "/hidden-path]]", 750);
+  await titleContains(page, "/hidden-path:TIME_URL_V1]]", 750);
   await secondPage.close();
 }
 

@@ -46,56 +46,56 @@ function titleDocument(initialTitle: string, hasHead = true): TitleDocument & { 
 describe("title marker protocol", () => {
   it("composes titles with exactly one owned separator", () => {
     expect(composeTitle("Page", "https://example.com/a")).toBe(
-      "Page [[TIME_URL_V1:https://example.com/a]]"
+      "Page [[https://example.com/a:TIME_URL_V1]]"
     );
     expect(composeTitle("", "https://example.com/")).toBe(
-      "[[TIME_URL_V1:https://example.com/]]"
+      "[[https://example.com/:TIME_URL_V1]]"
     );
     expect(composeTitle("Page ", "https://example.com/")).toBe(
-      "Page  [[TIME_URL_V1:https://example.com/]]"
+      "Page  [[https://example.com/:TIME_URL_V1]]"
     );
   });
 
   it("splits only a valid terminal V1 marker", () => {
     expect(splitTerminalV1Marker(
-      "Page [[TIME_URL_V1:https://example.com/a]]"
+      "Page [[https://example.com/a:TIME_URL_V1]]"
     )).toEqual({ originalTitle: "Page", candidate: "https://example.com/a" });
     expect(splitTerminalV1Marker(
-      "[[TIME_URL_V1:https://example.com/]]"
+      "[[https://example.com/:TIME_URL_V1]]"
     )).toEqual({ originalTitle: "", candidate: "https://example.com/" });
   });
 
   it("removes only the marker-owned space", () => {
     expect(splitTerminalV1Marker(
-      "Page  [[TIME_URL_V1:https://example.com/]]"
+      "Page  [[https://example.com/:TIME_URL_V1]]"
     ).originalTitle).toBe("Page ");
   });
 
   it.each([
-    "Page [[TIME_URL_V1:https://example.com/a]] trailing",
-    "Page [[TIME_URL_V2:https://example.com/a]]",
-    "Page [[TIME_URL_V1:ftp://example.com/a]]",
-    "Page [[TIME_URL_V1:https://user:secret@example.com/a]]",
-    "Page [[TIME_URL_V1:https://example.com/a?secret=1]]",
-    "Page [[TIME_URL_V1:https://example.com/a#secret]]",
-    "Page [[TIME_URL_V1:https://example.com]]",
-    "Page [[TIME_URL_V1:https://EXAMPLE.com/a]]",
-    "Page [[TIME_URL_V1:https://example.com/a b]]",
-    "Page [[TIME_URL_V1:not a url]]"
+    "Page [[https://example.com/a:TIME_URL_V1]] trailing",
+    "Page [[https://example.com/a:TIME_URL_V2]]",
+    "Page [[ftp://example.com/a:TIME_URL_V1]]",
+    "Page [[https://user:secret@example.com/a:TIME_URL_V1]]",
+    "Page [[https://example.com/a?secret=1:TIME_URL_V1]]",
+    "Page [[https://example.com/a#secret:TIME_URL_V1]]",
+    "Page [[https://example.com:TIME_URL_V1]]",
+    "Page [[https://EXAMPLE.com/a:TIME_URL_V1]]",
+    "Page [[https://example.com/a b:TIME_URL_V1]]",
+    "Page [[not a url:TIME_URL_V1]]"
   ])("preserves invalid, unsupported, or non-terminal marker-like text: %s", (title) => {
     expect(splitTerminalV1Marker(title)).toEqual({ originalTitle: title, candidate: null });
   });
 
   it("removes only one terminal marker when older marker text is embedded", () => {
-    const title = "Page [[TIME_URL_V1:https://old.example/a]] [[TIME_URL_V1:https://example.com/a]]";
+    const title = "Page [[https://old.example/a:TIME_URL_V1]] [[https://example.com/a:TIME_URL_V1]]";
     expect(splitTerminalV1Marker(title)).toEqual({
-      originalTitle: "Page [[TIME_URL_V1:https://old.example/a]]",
+      originalTitle: "Page [[https://old.example/a:TIME_URL_V1]]",
       candidate: "https://example.com/a"
     });
   });
 
   it("exposes the protocol fixture shape without decoding", () => {
-    expect(parseBrowserTitle("Report [[TIME_URL_V1:https://example.com/my%20report]]")).toEqual({
+    expect(parseBrowserTitle("Report [[https://example.com/my%20report:TIME_URL_V1]]")).toEqual({
       markerVersion: 1,
       originalTitle: "Report",
       reducedUrl: "https://example.com/my%20report"
@@ -131,7 +131,7 @@ describe("reconcileTitle", () => {
     const first = reconcileTitle(target, locationA, { ...INITIAL_RUNTIME_STATE });
     const second = reconcileTitle(target, locationA, first);
 
-    expect(target.title).toBe("Page [[TIME_URL_V1:https://example.com/a]]");
+    expect(target.title).toBe("Page [[https://example.com/a:TIME_URL_V1]]");
     expect(target.writes).toBe(1);
     expect(second).toBe(first);
   });
@@ -142,7 +142,7 @@ describe("reconcileTitle", () => {
     target.title = "Second";
     const second = reconcileTitle(target, locationA, first);
 
-    expect(target.title).toBe("Second [[TIME_URL_V1:https://example.com/a]]");
+    expect(target.title).toBe("Second [[https://example.com/a:TIME_URL_V1]]");
     expect(second.lastCleanTitle).toBe("Second");
   });
 
@@ -151,7 +151,7 @@ describe("reconcileTitle", () => {
     const first = reconcileTitle(target, locationA, { ...INITIAL_RUNTIME_STATE });
     const second = reconcileTitle(target, { ...locationA, pathname: "/b" }, first);
 
-    expect(target.title).toBe("Page [[TIME_URL_V1:https://example.com/b]]");
+    expect(target.title).toBe("Page [[https://example.com/b:TIME_URL_V1]]");
     expect(second.lastCleanTitle).toBe("Page");
   });
 
@@ -160,13 +160,13 @@ describe("reconcileTitle", () => {
     const first = reconcileTitle(target, locationA, { ...INITIAL_RUNTIME_STATE });
     target.title = "Page";
     reconcileTitle(target, locationA, first);
-    expect(target.title).toBe("Page [[TIME_URL_V1:https://example.com/a]]");
+    expect(target.title).toBe("Page [[https://example.com/a:TIME_URL_V1]]");
   });
 
   it("replaces a page-supplied valid terminal candidate with the current location", () => {
-    const target = titleDocument("Page [[TIME_URL_V1:https://attacker.example/private]]");
+    const target = titleDocument("Page [[https://attacker.example/private:TIME_URL_V1]]");
     const next = reconcileTitle(target, locationA, { ...INITIAL_RUNTIME_STATE });
-    expect(target.title).toBe("Page [[TIME_URL_V1:https://example.com/a]]");
+    expect(target.title).toBe("Page [[https://example.com/a:TIME_URL_V1]]");
     expect(next.lastReducedUrl).toBe("https://example.com/a");
   });
 

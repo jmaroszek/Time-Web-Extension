@@ -20,13 +20,13 @@ It MUST NOT expose query parameters, fragments, credentials, page contents, or b
 The transport is a deterministic, versioned suffix:
 
 ```text
-<original page title> [[TIME_URL_V1:<origin-and-pathname>]]
+<original page title> [[<origin-and-pathname>:TIME_URL_V1]]
 ```
 
 Example:
 
 ```text
-GitHub - Pull Request #42 [[TIME_URL_V1:https://github.com/openai/example/pull/42]]
+GitHub - Pull Request #42 [[https://github.com/openai/example/pull/42:TIME_URL_V1]]
 ```
 
 The Time desktop app MUST remove the marker before treating the remaining text as the page title. Time's current schema and classification model are domain-only: v1 desktop integration MUST derive the normalized host for existing Website rules and discard the raw origin/path after parsing. Path-aware rules, analytics, or history require a separate product, schema, and privacy specification. The extension still emits `origin + pathname` so its protocol does not need to change if path-aware behavior is approved later.
@@ -208,22 +208,26 @@ Removing query strings and fragments materially reduces exposure but does not ma
 ### 7.1 Version 1 wire format
 
 ```text
- [[TIME_URL_V1:<reduced-url>]]
+ [[<reduced-url>:TIME_URL_V1]]
 ```
 
 The leading space is part of the suffix separator. The full browser title is:
 
 ```text
-<clean-title><space>[[TIME_URL_V1:<reduced-url>]]
+<clean-title><space>[[<reduced-url>:TIME_URL_V1]]
 ```
 
 If the clean title is empty, the extension SHOULD omit the separator space:
 
 ```text
-[[TIME_URL_V1:<reduced-url>]]
+[[<reduced-url>:TIME_URL_V1]]
 ```
 
 The marker MUST be a terminal suffix. Versioning is mandatory so future formats can coexist with deterministic parser behavior.
+
+The version token trails the reduced URL rather than leading it. A browser tab strip truncates the title from the right, so a leading token would spend the first visible characters naming the marker instead of showing the site. Placing it last means the opening delimiter costs two characters instead of fourteen.
+
+That choice makes the opening delimiter `[[` non-distinctive: both a page-authored title and a percent-decoded `location.pathname` may contain it. Parsers MUST therefore resolve the marker start by candidate validation rather than by the first match, as specified in §16.2.
 
 ### 7.2 Extension write behavior
 
@@ -581,13 +585,13 @@ The strict V1 parser MUST run before any retained legacy/generic URL-in-title fa
 The parser MUST recognize only a terminal V1 marker. A recommended conceptual pattern is:
 
 ```text
-(optional owned separator)[[TIME_URL_V1:<candidate>]]<end of string>
+(optional owned separator)[[<candidate>:TIME_URL_V1]]<end of string>
 ```
 
 Implementation requirements:
 
 1. Invoke browser-marker parsing only for an executable/process already recognized by Time as a supported browser. Do not interpret the marker in arbitrary application titles.
-2. Locate the final terminal `[[TIME_URL_V1:` marker and its terminal `]]`.
+2. Require the title to end with `:TIME_URL_V1]]`; that literal fixes the end of the candidate. Then resolve the candidate's start by scanning occurrences of `[[` right to left, accepting the first whose candidate satisfies every rule below. Do not accept the rightmost `[[` unconditionally: a pathname may contain `[[`, which would otherwise truncate the candidate and reject a valid marker. Abandon the scan once a candidate exceeds the length ceiling in requirement 8, since widening it can only make it longer.
 3. Do not accept trailing characters after `]]`.
 4. Extract the candidate without URL-decoding it.
 5. Require an absolute `http:` or `https:` URL.

@@ -47,7 +47,7 @@ describe("content-script lifecycle", () => {
   it("marks the initial top-level page and starts one visible interval", () => {
     const stop = start();
     expect(document.title).toBe(
-      `Initial [[TIME_URL_V1:${window.location.origin}/a]]`
+      `Initial [[${window.location.origin}/a:TIME_URL_V1]]`
     );
     expect(vi.getTimerCount()).toBe(1);
     stop();
@@ -59,9 +59,9 @@ describe("content-script lifecycle", () => {
     document.title = "Changed";
     await flushMutationWork();
     expect(document.title).toBe(
-      `Changed [[TIME_URL_V1:${window.location.origin}/a]]`
+      `Changed [[${window.location.origin}/a:TIME_URL_V1]]`
     );
-    expect(document.title.match(/\[\[TIME_URL_V1:/g)).toHaveLength(1);
+    expect(document.title.match(/:TIME_URL_V1\]\]/g)).toHaveLength(1);
     stop();
   });
 
@@ -69,9 +69,9 @@ describe("content-script lifecycle", () => {
     const stop = start();
     window.history.pushState({}, "", "/b?private=yes#hidden");
     vi.advanceTimersByTime(POLL_INTERVAL_MS - 1);
-    expect(document.title).toContain(`${window.location.origin}/a]]`);
+    expect(document.title).toContain(`${window.location.origin}/a:TIME_URL_V1]]`);
     vi.advanceTimersByTime(1);
-    expect(document.title).toContain(`${window.location.origin}/b]]`);
+    expect(document.title).toContain(`${window.location.origin}/b:TIME_URL_V1]]`);
     expect(document.title).not.toContain("private=yes");
     expect(document.title).not.toContain("hidden");
     stop();
@@ -81,11 +81,11 @@ describe("content-script lifecycle", () => {
     const stop = start();
     window.history.replaceState({}, "", "/pop");
     window.dispatchEvent(new PopStateEvent("popstate"));
-    expect(document.title).toContain(`${window.location.origin}/pop]]`);
+    expect(document.title).toContain(`${window.location.origin}/pop:TIME_URL_V1]]`);
 
     window.history.replaceState({}, "", "/shown");
     window.dispatchEvent(new PageTransitionEvent("pageshow"));
-    expect(document.title).toContain(`${window.location.origin}/shown]]`);
+    expect(document.title).toContain(`${window.location.origin}/shown:TIME_URL_V1]]`);
     expect(vi.getTimerCount()).toBe(1);
     stop();
   });
@@ -98,12 +98,12 @@ describe("content-script lifecycle", () => {
 
     window.history.replaceState({}, "", "/hidden-change");
     vi.advanceTimersByTime(POLL_INTERVAL_MS * 2);
-    expect(document.title).toContain(`${window.location.origin}/a]]`);
+    expect(document.title).toContain(`${window.location.origin}/a:TIME_URL_V1]]`);
 
     setVisibility("visible");
     document.dispatchEvent(new Event("visibilitychange"));
     document.dispatchEvent(new Event("visibilitychange"));
-    expect(document.title).toContain(`${window.location.origin}/hidden-change]]`);
+    expect(document.title).toContain(`${window.location.origin}/hidden-change:TIME_URL_V1]]`);
     expect(vi.getTimerCount()).toBe(1);
     stop();
   });
@@ -126,7 +126,7 @@ describe("content-script lifecycle", () => {
     document.head.append(replacement);
     await flushMutationWork();
     expect(document.title).toBe(
-      `Replacement [[TIME_URL_V1:${window.location.origin}/a]]`
+      `Replacement [[${window.location.origin}/a:TIME_URL_V1]]`
     );
     stop();
   });
@@ -134,14 +134,14 @@ describe("content-script lifecycle", () => {
   it("marks a head with no initial title and later yields to a page-created title", async () => {
     document.querySelector("title")?.remove();
     const stop = start();
-    expect(document.title).toBe(`[[TIME_URL_V1:${window.location.origin}/a]]`);
+    expect(document.title).toBe(`[[${window.location.origin}/a:TIME_URL_V1]]`);
 
     const pageTitle = document.createElement("title");
     pageTitle.textContent = "Created later";
     document.head.append(pageTitle);
     await flushMutationWork();
     expect(document.title).toBe(
-      `Created later [[TIME_URL_V1:${window.location.origin}/a]]`
+      `Created later [[${window.location.origin}/a:TIME_URL_V1]]`
     );
     expect(document.querySelectorAll("title")).toHaveLength(1);
     stop();
@@ -152,7 +152,7 @@ describe("content-script lifecycle", () => {
     document.title = "Initial";
     await flushMutationWork();
     expect(document.title).toBe(
-      `Initial [[TIME_URL_V1:${window.location.origin}/a]]`
+      `Initial [[${window.location.origin}/a:TIME_URL_V1]]`
     );
     stop();
   });
@@ -168,7 +168,7 @@ describe("content-script lifecycle", () => {
     expect(document.title).toBe("Polling fallback");
     vi.advanceTimersByTime(1);
     expect(document.title).toBe(
-      `Polling fallback [[TIME_URL_V1:${window.location.origin}/a]]`
+      `Polling fallback [[${window.location.origin}/a:TIME_URL_V1]]`
     );
   });
 
@@ -184,9 +184,31 @@ describe("content-script lifecycle", () => {
     document.head.append(pageTitle);
     vi.advanceTimersByTime(POLL_INTERVAL_MS);
     expect(document.title).toBe(
-      `Late title [[TIME_URL_V1:${window.location.origin}/a]]`
+      `Late title [[${window.location.origin}/a:TIME_URL_V1]]`
     );
     expect(document.querySelectorAll("title")).toHaveLength(1);
+  });
+
+  it("survives a browser's queueMicrotask receiver check after a title mutation", async () => {
+    // jsdom's queueMicrotask has no WebIDL brand check; a real browser throws
+    // "Illegal Invocation" when the operation is called off the window.
+    const realQueueMicrotask = globalThis.queueMicrotask;
+    const guarded = function (this: unknown, callback: VoidFunction): void {
+      if (this !== globalThis) throw new TypeError("Illegal invocation");
+      realQueueMicrotask(callback);
+    };
+    globalThis.queueMicrotask = guarded as typeof queueMicrotask;
+    try {
+      const stop = start();
+      document.title = "Brand checked";
+      await flushMutationWork();
+      expect(document.title).toBe(
+        `Brand checked [[${window.location.origin}/a:TIME_URL_V1]]`
+      );
+      stop();
+    } finally {
+      globalThis.queueMicrotask = realQueueMicrotask;
+    }
   });
 
   it("teardown removes observers, listeners, and polling", async () => {

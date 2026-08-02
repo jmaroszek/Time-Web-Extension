@@ -1,5 +1,5 @@
 import {
-  MARKER_PREFIX,
+  MARKER_OPEN,
   MARKER_SUFFIX,
   MAX_MARKER_CANDIDATE_LENGTH,
   MARKER_VERSION
@@ -58,28 +58,39 @@ export function splitTerminalV1Marker(title: string): TerminalMarkerSplit {
     return { originalTitle: title, candidate: null };
   }
 
-  const markerStart = title.lastIndexOf(MARKER_PREFIX);
-  if (markerStart < 0) {
-    return { originalTitle: title, candidate: null };
-  }
+  // "[[" alone is not distinctive, so a page-authored title or a pathname may
+  // contain it. Walk candidate openings right to left and let strict candidate
+  // validation decide; widening candidates can only get longer, so an
+  // over-length candidate ends the search.
+  const candidateEnd = title.length - MARKER_SUFFIX.length;
+  let searchFrom = candidateEnd;
 
-  const candidate = title.slice(
-    markerStart + MARKER_PREFIX.length,
-    -MARKER_SUFFIX.length
-  );
-  if (!isValidExtensionCandidate(candidate)) {
-    return { originalTitle: title, candidate: null };
-  }
+  for (;;) {
+    const markerStart = title.lastIndexOf(MARKER_OPEN, searchFrom - 1);
+    if (markerStart < 0) {
+      return { originalTitle: title, candidate: null };
+    }
 
-  const ownedSeparatorLength = markerStart > 0 && title[markerStart - 1] === " " ? 1 : 0;
-  return {
-    originalTitle: title.slice(0, markerStart - ownedSeparatorLength),
-    candidate
-  };
+    const candidate = title.slice(markerStart + MARKER_OPEN.length, candidateEnd);
+    if (candidate.length > MAX_MARKER_CANDIDATE_LENGTH) {
+      return { originalTitle: title, candidate: null };
+    }
+
+    if (isValidExtensionCandidate(candidate)) {
+      const ownedSeparatorLength =
+        markerStart > 0 && title[markerStart - 1] === " " ? 1 : 0;
+      return {
+        originalTitle: title.slice(0, markerStart - ownedSeparatorLength),
+        candidate
+      };
+    }
+
+    searchFrom = markerStart;
+  }
 }
 
 export function composeTitle(originalTitle: string, reducedUrl: string): string {
-  const marker = `${MARKER_PREFIX}${reducedUrl}${MARKER_SUFFIX}`;
+  const marker = `${MARKER_OPEN}${reducedUrl}${MARKER_SUFFIX}`;
   return originalTitle.length === 0 ? marker : `${originalTitle} ${marker}`;
 }
 

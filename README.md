@@ -3,13 +3,13 @@
 Time Website Integration is a deliberately small browser extension for the local-first Time desktop app. It places a reduced representation of the current page in the top-level browser title:
 
 ```text
-<page title> [[TIME_URL_V1:<location.origin><location.pathname>]]
+<page title> [[<location.origin><location.pathname>:TIME_URL_V1]]
 ```
 
 For example:
 
 ```text
-Pull request [[TIME_URL_V1:https://github.com/example/project/pull/42]]
+Pull request [[https://github.com/example/project/pull/42:TIME_URL_V1]]
 ```
 
 The extension does not include query parameters or fragments. Time desktop v1 is designed to derive the website domain from this suffix and immediately discard the raw origin and path.
@@ -100,6 +100,10 @@ Before a public release:
 
 1. Replace every placeholder in `release/metadata.json`, including the stable Firefox ID and store ownership metadata.
 2. Run `npm audit`, `npm run check`, both real-browser suites, and `npm run verify:release`.
+   `npm run verify:release` refuses unless a Time desktop checkout is present and its
+   copy of the shared protocol fixture is identical to this one. Point `TIME_DESKTOP_REPO`
+   at that checkout when it is not a sibling directory. `npm run check` only skips the
+   comparison so the extension stays buildable on its own; a release may not.
 3. Inspect both unpacked packages and both deterministic archives.
 4. Confirm the permissions shown by each browser match the disclosures in [PRIVACY.md](PRIVACY.md).
 5. Smoke-test the exact reviewed or signed package in Chrome, Edge, Brave, Opera, and Firefox, including private-browsing exclusion.
