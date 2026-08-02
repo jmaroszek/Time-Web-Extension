@@ -2,6 +2,8 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { compareProtocolFixture } from "./protocol-parity.mjs";
+
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const releaseMode = process.argv.includes("--release");
 const expectedFiles = [
@@ -118,6 +120,23 @@ if (releaseMode) {
   if (unresolved.length > 0) {
     throw new Error(`Release metadata is unresolved: ${unresolved.map(([key]) => key).join(", ")}`);
   }
+
+  // A release ships a grammar the desktop parser must already accept, so the
+  // comparison the ordinary test run may skip is mandatory here.
+  const parity = await compareProtocolFixture();
+  if (parity.status === "absent") {
+    throw new Error(
+      "Protocol parity is unverified: no Time desktop checkout was found at "
+      + `${JSON.stringify(parity.searched)}. Set TIME_DESKTOP_REPO to the Time repository.`
+    );
+  }
+  if (parity.status === "drifted") {
+    throw new Error(
+      `The shared protocol fixture differs from ${parity.fixture}. `
+      + "Releasing would ship a marker grammar Time does not parse."
+    );
+  }
+  console.log(`Protocol fixture matches ${parity.repository}.`);
 }
 
 console.log(`Verified both packages${releaseMode ? " for release" : ""}.`);
