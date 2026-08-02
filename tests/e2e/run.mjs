@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { copyFile, mkdtemp, readFile, rm } from "node:fs/promises";
+import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import {
   Browser,
@@ -66,49 +66,49 @@ async function runSharedScenarios(driver, fixture) {
   await driver.get(`${fixture.httpOrigin}/basic?token=private#secret`);
   assert.equal(
     await titleContains(driver, "TIME_URL_V1"),
-    `Basic [[TIME_URL_V1:${fixture.httpOrigin}/basic]]`
+    `Basic [[${fixture.httpOrigin}/basic:TIME_URL_V1]]`
   );
 
   await driver.findElement(By.id("full-navigation")).click();
   assert.equal(
-    await titleContains(driver, "/next]]"),
-    `Next [[TIME_URL_V1:${fixture.httpOrigin}/next]]`
+    await titleContains(driver, "/next:TIME_URL_V1]]"),
+    `Next [[${fixture.httpOrigin}/next:TIME_URL_V1]]`
   );
   await driver.navigate().back();
   assert.equal(
-    await titleContains(driver, "/basic]]"),
-    `Basic [[TIME_URL_V1:${fixture.httpOrigin}/basic]]`
+    await titleContains(driver, "/basic:TIME_URL_V1]]"),
+    `Basic [[${fixture.httpOrigin}/basic:TIME_URL_V1]]`
   );
   await driver.navigate().forward();
   assert.equal(
-    await titleContains(driver, "/next]]"),
-    `Next [[TIME_URL_V1:${fixture.httpOrigin}/next]]`
+    await titleContains(driver, "/next:TIME_URL_V1]]"),
+    `Next [[${fixture.httpOrigin}/next:TIME_URL_V1]]`
   );
 
   await driver.get(`${fixture.httpOrigin}/spa`);
-  await titleContains(driver, "/spa]]");
+  await titleContains(driver, "/spa:TIME_URL_V1]]");
   await driver.findElement(By.id("push")).click();
-  const pushed = await titleContains(driver, "/spa-pushed]]", 1_500);
+  const pushed = await titleContains(driver, "/spa-pushed:TIME_URL_V1]]", 1_500);
   assert(!pushed.includes("token=private"));
   assert(!pushed.includes("secret"));
 
   await driver.findElement(By.id("replace")).click();
-  await titleContains(driver, "/spa-replaced]]", 1_500);
+  await titleContains(driver, "/spa-replaced:TIME_URL_V1]]", 1_500);
 
   await driver.get(`${fixture.httpOrigin}/spa`);
-  const beforeQueryHash = await titleContains(driver, "/spa]]");
+  const beforeQueryHash = await titleContains(driver, "/spa:TIME_URL_V1]]");
   await driver.findElement(By.id("query-hash")).click();
   await new Promise((resolve) => setTimeout(resolve, 650));
   assert.equal(await driver.getTitle(), beforeQueryHash);
 
   await driver.findElement(By.id("title-change")).click();
-  await titleEquals(driver, `Changed title [[TIME_URL_V1:${fixture.httpOrigin}/spa]]`);
+  await titleEquals(driver, `Changed title [[${fixture.httpOrigin}/spa:TIME_URL_V1]]`);
   await driver.findElement(By.id("rapid-title")).click();
-  await titleEquals(driver, `Final title [[TIME_URL_V1:${fixture.httpOrigin}/spa]]`);
+  await titleEquals(driver, `Final title [[${fixture.httpOrigin}/spa:TIME_URL_V1]]`);
   await driver.findElement(By.id("remove-marker")).click();
   assert.equal(
     await titleContains(driver, "TIME_URL_V1"),
-    `Final title [[TIME_URL_V1:${fixture.httpOrigin}/spa]]`
+    `Final title [[${fixture.httpOrigin}/spa:TIME_URL_V1]]`
   );
 
   const frame = await driver.findElement(By.id("child-frame"));
@@ -119,33 +119,33 @@ async function runSharedScenarios(driver, fixture) {
   await driver.get(`${fixture.httpOrigin}/no-title`);
   assert.equal(
     await titleContains(driver, "TIME_URL_V1"),
-    `[[TIME_URL_V1:${fixture.httpOrigin}/no-title]]`
+    `[[${fixture.httpOrigin}/no-title:TIME_URL_V1]]`
   );
   await driver.findElement(By.id("create-title")).click();
-  await titleEquals(driver, `Created later [[TIME_URL_V1:${fixture.httpOrigin}/no-title]]`);
+  await titleEquals(driver, `Created later [[${fixture.httpOrigin}/no-title:TIME_URL_V1]]`);
 
   await driver.get(`${fixture.httpsOrigin}/basic?token=private#secret`);
   assert.equal(
     await titleContains(driver, "TIME_URL_V1"),
-    `Basic [[TIME_URL_V1:${fixture.httpsOrigin}/basic]]`
+    `Basic [[${fixture.httpsOrigin}/basic:TIME_URL_V1]]`
   );
 
   await driver.get(`${fixture.httpOrigin}/encoded%20path`);
   assert.equal(
     await titleContains(driver, "TIME_URL_V1"),
-    `Path fixture [[TIME_URL_V1:${fixture.httpOrigin}/encoded%20path]]`
+    `Path fixture [[${fixture.httpOrigin}/encoded%20path:TIME_URL_V1]]`
   );
 
   const exactPath = `/long/${"a".repeat(4_096 - "/long/".length)}`;
   await driver.get(`${fixture.httpOrigin}${exactPath}`);
-  assert((await driver.getTitle()).endsWith(`${fixture.httpOrigin}${exactPath}]]`));
+  assert((await driver.getTitle()).endsWith(`${fixture.httpOrigin}${exactPath}:TIME_URL_V1]]`));
 
   const overlongPath = `/long/${"b".repeat(4_200)}`;
   await driver.get(`${fixture.httpOrigin}${overlongPath}`);
   const boundedTitle = await titleContains(driver, "TIME_URL_V1");
   const boundedCandidate = boundedTitle.slice(
-    boundedTitle.lastIndexOf("[[TIME_URL_V1:") + "[[TIME_URL_V1:".length,
-    -2
+    boundedTitle.lastIndexOf("[[") + "[[".length,
+    -":TIME_URL_V1]]".length
   );
   assert.equal(boundedCandidate.slice(fixture.httpOrigin.length).length, 4_096);
 }
@@ -171,8 +171,20 @@ try {
     );
     driver = await createFirefoxDriver(xpi, executable);
     await runSharedScenarios(driver, fixture);
-    await driver.get("about:addons");
+
+    // Current Firefox refuses WebDriver navigation to every about: page except
+    // about:blank, so the privileged-page check cannot use about:addons here.
+    // about:blank still proves the content script does not attach outside the
+    // http/https matches, and a local file additionally covers the separate
+    // "MUST NOT run on local files" requirement that no other scenario reaches.
+    await driver.get("about:blank");
     assert(!(await driver.getTitle()).includes("TIME_URL_V1"));
+
+    const localFile = path.join(temporaryRoot, "local-file-fixture.html");
+    await writeFile(localFile, "<!doctype html><title>Local file fixture</title>", "utf8");
+    await driver.get(pathToFileURL(localFile).href);
+    assert.equal(await driver.getTitle(), "Local file fixture");
+
     await driver.quit();
     driver = await createFirefoxDriver(xpi, executable, true);
     await driver.get(`${fixture.httpOrigin}/basic`);
