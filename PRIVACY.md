@@ -1,5 +1,7 @@
 # Privacy
 
+**Effective date:** August 5, 2026
+
 Time Website Integration has one purpose: it adds the current website's origin and path to the browser window title so the local Time desktop app can identify the website and make a privacy-reduced path available locally.
 
 ## Data accessed and local handoff
@@ -65,3 +67,9 @@ requirements.
 ## Unsupported pages
 
 The extension does not run on local files, browser-internal pages, extension pages, browser-store pages where injection is prohibited, protected pages, unsupported protocols, subframes, or private-browsing pages. The absence of a marker on those pages is expected.
+
+## Changes and contact
+
+This policy may be updated if the extension's behavior or requirements change. Material changes will be reflected by a new effective date.
+
+Questions about this policy may be sent to [support@trackwithtime.com](mailto:support@trackwithtime.com).
