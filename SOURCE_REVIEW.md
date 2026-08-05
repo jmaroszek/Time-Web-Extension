@@ -1,6 +1,6 @@
 # Firefox source review
 
-This archive is the human-readable source for Time Website Integration. The
+This archive is the human-readable source for Time Web Extension. The
 submitted Firefox package contains one unminified `content.js` file bundled from
 the TypeScript in `src/` with esbuild.
 
@@ -26,7 +26,7 @@ npm run package
 The Firefox upload candidate is written to:
 
 ```text
-artifacts/time-website-integration-<version>-firefox.zip
+artifacts/time-web-extension-<version>-firefox.zip
 ```
 
 The build is deterministic. Compare that archive byte-for-byte or by SHA-256

@@ -175,12 +175,12 @@ try {
   } else if (browser === "firefox") {
     const executable = firefoxPath();
     if (!executable) throw new Error("Firefox is not installed; set TIME_TEST_FIREFOX to its executable.");
-    const xpi = path.join(temporaryRoot, "time-website-integration.xpi");
+    const xpi = path.join(temporaryRoot, "time-web-extension.xpi");
     await copyFile(
       path.join(
         root,
         "artifacts",
-        `time-website-integration-${packageJson.version}-firefox.zip`
+        `time-web-extension-${packageJson.version}-firefox.zip`
       ),
       xpi
     );

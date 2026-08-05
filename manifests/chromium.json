@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Time Website Integration",
+  "name": "Time Web Extension",
   "version": "0.0.0",
-  "description": "Exposes the current website origin and path in the browser title for the local Time desktop app.",
+  "description": "Adds the current site’s address to the browser title for the Time desktop app to read. Nothing leaves your device.",
   "incognito": "not_allowed",
   "content_scripts": [
     {

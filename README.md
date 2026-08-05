@@ -1,6 +1,6 @@
-# Time Website Integration
+# Time Web Extension
 
-Time Website Integration is a deliberately small browser extension for the local-first Time desktop app. It places a reduced representation of the current page in the top-level browser title:
+Time Web Extension is a deliberately small browser extension for the local-first Time desktop app. It places a reduced representation of the current page in the top-level browser title:
 
 ```text
 <page title> [[<location.origin><location.pathname>:TIME_URL_V1]]
@@ -138,6 +138,6 @@ Publisher accounts, production IDs, store URLs, signing, submission, and signed-
 
 ## License
 
-Time Website Integration is available under the [MIT License](LICENSE.md) — it is free to
+Time Web Extension is available under the [MIT License](LICENSE.md) — it is free to
 use, modify, and redistribute, including commercially. The Time desktop application it
 pairs with is separate commercial software under its own terms.

@@ -131,7 +131,7 @@ function git(command) {
 await mkdir(artifactsRoot, { recursive: true });
 const generatedArtifacts = [];
 for (const browser of ["chromium", "firefox"]) {
-  const filename = `time-website-integration-${packageJson.version}-${browser}.zip`;
+  const filename = `time-web-extension-${packageJson.version}-${browser}.zip`;
   const output = path.join(artifactsRoot, filename);
   await rm(output, { force: true });
   const archive = createStoredZip(await collectFiles(path.join(root, "dist", browser)));
@@ -143,7 +143,7 @@ for (const browser of ["chromium", "firefox"]) {
   });
 }
 
-const sourceFilename = `time-website-integration-${packageJson.version}-source.zip`;
+const sourceFilename = `time-web-extension-${packageJson.version}-source.zip`;
 const sourceOutput = path.join(artifactsRoot, sourceFilename);
 await rm(sourceOutput, { force: true });
 const sourceArchive = createStoredZip(await collectSourceFiles());

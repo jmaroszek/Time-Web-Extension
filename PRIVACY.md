@@ -2,7 +2,7 @@
 
 **Effective date:** August 5, 2026
 
-Time Website Integration has one purpose: it adds the current website's origin and path to the browser window title so the local Time desktop app can identify the website and make a privacy-reduced path available locally.
+Time Web Extension has one purpose: it adds the current website's origin and path to the browser window title so the local Time desktop app can identify the website and make a privacy-reduced path available locally.
 
 ## Data accessed and local handoff
 

@@ -22,7 +22,7 @@ SOFTWARE.
 
 ---
 
-This license covers the Time Website Integration browser extension in this
+This license covers the Time Web Extension browser extension in this
 repository, including its copy of the shared browser-title protocol fixture at
 `tests/fixtures/protocol.json`.
 
