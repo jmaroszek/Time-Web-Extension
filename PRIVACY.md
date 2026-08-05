@@ -1,7 +1,5 @@
 # Privacy
 
-**Effective date:** August 5, 2026
-
 Time Web Extension has one purpose: it adds the current website's address to the browser window title so the local Time desktop app can identify the website.
 
 ## Data accessed and local handoff
@@ -84,6 +82,6 @@ The extension does not run on local files, browser-internal pages, extension pag
 
 ## Changes and contact
 
-This policy may be updated if the extension's behavior or requirements change. Material changes will be reflected by a new effective date.
+This policy describes the extension as currently published, and is updated in the same change that alters the extension's behavior. The published version is generated from the extension's source repository, so the policy and the code it describes are traceable to the same revision.
 
 Questions about this policy may be sent to [support@trackwithtime.com](mailto:support@trackwithtime.com).
