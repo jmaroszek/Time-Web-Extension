@@ -43,7 +43,6 @@ async function collectSourceFiles() {
     "SOURCE_REVIEW.md",
     "package-lock.json",
     "package.json",
-    "time-browser-extension-spec.md",
     "tsconfig.json",
     "vitest.config.ts"
   ];

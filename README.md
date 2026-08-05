@@ -17,7 +17,7 @@ The extension does not read the page path, and never includes paths, query param
 > [!IMPORTANT]
 > The standalone transport and Time's corresponding first-party parser are implemented. A public release still requires production store IDs and URLs, store review/signing, and smoke tests of the exact published packages.
 
-The complete behavioral contract is [time-browser-extension-spec.md](time-browser-extension-spec.md).
+The behavioral contract is enforced rather than described: `scripts/verify-package.mjs` rejects a package that gains a permission, a host, a background process, or any storage, network, or telemetry capability, and the test suite covers the marker grammar against the shared fixture both this extension and Time parse.
 
 ## What it does
 
