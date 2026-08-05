@@ -7,29 +7,29 @@
 
 ## 1. Summary
 
-Time should own a small, first-party browser extension that exposes a privacy-reduced representation of the current web page through the top-level browser title. The existing Windows foreground-window capture can read that title; no direct browser-to-desktop communication channel is required.
+Time should own a small, first-party browser extension that identifies the current website through the top-level browser title. The existing Windows foreground-window capture can read that title; no direct browser-to-desktop communication channel is required.
 
 The extension MUST expose only:
 
 ```text
-location.origin + location.pathname
+location.origin + "/"
 ```
 
-It MUST NOT expose query parameters, fragments, credentials, page contents, or browser history. It MUST NOT store data, make network requests, use native messaging, run a background worker, collect telemetry, or operate in incognito/private browsing.
+It MUST NOT expose paths, query parameters, fragments, credentials, page contents, or browser history. It MUST NOT store data, make network requests, use native messaging, run a background worker, collect telemetry, or operate in incognito/private browsing.
 
 The transport is a deterministic, versioned suffix:
 
 ```text
-<original page title> [[<origin-and-pathname>:TIME_URL_V1]]
+<original page title> [[<origin>/:TIME_URL_V1]]
 ```
 
 Example:
 
 ```text
-GitHub - Pull Request #42 [[https://github.com/openai/example/pull/42:TIME_URL_V1]]
+GitHub - Pull Request #42 [[https://github.com/:TIME_URL_V1]]
 ```
 
-The Time desktop app MUST remove the marker before treating the remaining text as the page title. Time's current schema and classification model are domain-only: v1 desktop integration MUST derive the normalized host for existing Website rules and discard the raw origin/path after parsing. Path-aware rules, analytics, or history require a separate product, schema, and privacy specification. The extension still emits `origin + pathname` so its protocol does not need to change if path-aware behavior is approved later.
+The Time desktop app MUST remove the marker before treating the remaining text as the page title. Time's schema and classification model are domain-only, and the marker is scoped to match: the desktop integration derives the normalized host for existing Website rules and discards the raw origin after parsing. The extension emits no path, so no path can be retained by either side. Path-aware rules, analytics, or history are out of scope and would require a new marker version, a separate schema, and a separate privacy specification.
 
 ## 2. Goals
 
@@ -69,7 +69,7 @@ Historical storage of raw page paths is outside this extension's scope and requi
 ```text
 Top-level browser page
     |
-    | read location.origin, location.pathname, document.title
+    | read location.origin, document.title
     v
 Time content script (isolated world)
     |
@@ -86,7 +86,7 @@ Time desktop parser
 Time privacy settings and classification rules
     |-- optionally store clean title under existing title policy
     |-- derive normalized host and match existing Website rules
-    `-- discard raw origin/path in desktop v1
+    `-- discard the raw origin in desktop v1
 ```
 
 ### 4.1 Components
@@ -94,7 +94,7 @@ Time privacy settings and classification rules
 **Content script**
 
 - Runs only in the top-level frame of matching HTTP/HTTPS documents.
-- Reads `location.origin`, `location.pathname`, and `document.title`.
+- Reads `location.origin` and `document.title`. Never reads `location.pathname`.
 - Maintains one valid Time marker at the end of the title.
 - Detects relevant URL and title changes.
 - Holds only ephemeral in-memory state for the current document.
@@ -105,7 +105,7 @@ Time privacy settings and classification rules
 - Separates the marker from the original page title.
 - Validates the embedded reduced URL before using it.
 - Derives the normalized domain for Time's existing Website rules.
-- Discards the raw origin/path after domain extraction in desktop v1.
+- Discards the raw origin after domain extraction in desktop v1.
 - Applies Time's title-storage and website-classification policies independently.
 
 There is no extension background service worker, persistent extension process, direct application bridge, or shared persistent store.
@@ -119,18 +119,19 @@ For the top-level document only:
 ```ts
 type PageSnapshot = {
   origin: string;       // location.origin
-  pathname: string;     // location.pathname, not decoded
   pageTitle: string;    // document.title with a terminal Time marker removed
 };
 ```
 
+`location.pathname` is deliberately absent. The type the implementation passes to its reduction function MUST NOT carry a pathname, so that reading one fails to compile rather than relying on review to catch it.
+
 ### 5.2 Derived reduced URL
 
 ```ts
-type ReducedUrl = string; // `${location.origin}${boundedPathname}`
+type ReducedUrl = string; // `${location.origin}/`
 ```
 
-The extension MUST derive this value from browser-provided `location` properties, not by manually splitting `location.href`.
+The extension MUST derive this value from browser-provided `location` properties, not by manually splitting `location.href`. The trailing slash keeps the value a well-formed `origin + pathname` candidate at the root, so a site-only marker needs no change to the wire format or to the desktop parser.
 
 ### 5.3 Ephemeral state
 
@@ -141,12 +142,11 @@ type RuntimeState = {
   lastReducedUrl: string | null;
   lastWrittenTitle: string | null;
   lastCleanTitle: string;
-  pathnameWasTruncated: boolean;
   pollTimer: number | null;
 };
 ```
 
-This state MUST NOT be persisted or exposed beyond the content script. `pathnameWasTruncated` is an internal safety signal only in v1; it is not added to the title marker and MUST NOT trigger telemetry or logging of the path.
+This state MUST NOT be persisted or exposed beyond the content script.
 
 ### 5.4 Desktop parse result
 
@@ -175,7 +175,7 @@ https://www.example.com:8443/projects/my%20report?filter=open#comments
 the extension MUST expose:
 
 ```text
-https://www.example.com:8443/projects/my%20report
+https://www.example.com:8443/
 ```
 
 | URL component | Include? | Rule |
@@ -183,7 +183,7 @@ https://www.example.com:8443/projects/my%20report
 | Scheme | Yes | Only `http:` or `https:` pages are eligible. Preserve browser canonicalization. |
 | Hostname | Yes | Use the value represented by `location.origin`; do not apply custom case or IDN logic. |
 | Port | When represented by origin | Non-default ports remain; default ports follow browser canonicalization. |
-| Pathname | Yes | Use `location.pathname` without decoding. |
+| Pathname | No | Never read. The marker carries a literal `/` in its place. |
 | Query string | No | Never read into the reduced URL or marker. |
 | Fragment/hash | No | Never read into the reduced URL or marker. |
 | Username/password | No | `location.origin` excludes credentials. Do not parse `location.href`. |
@@ -191,17 +191,18 @@ https://www.example.com:8443/projects/my%20report
 
 Additional rules:
 
-1. The extension MUST NOT call `decodeURI`, `decodeURIComponent`, or equivalent on the pathname.
-2. The extension MUST NOT remove, add, or normalize trailing slashes beyond the browser's own `location.pathname` representation.
-3. Query-only and hash-only navigation MUST NOT change the reduced URL. A legitimate page-title change during that navigation may still cause the marker to be re-applied to the new clean title.
-4. The maximum pathname length included in the marker is **4,096 JavaScript UTF-16 code units**.
-5. If `location.pathname.length > 4096`, the extension MUST truncate to the first 4,096 code units without decoding it and set `pathnameWasTruncated = true` in ephemeral state.
-6. If the truncation boundary would split a UTF-16 surrogate pair, the extension MUST remove the dangling high surrogate. If it would split a percent-encoded byte triplet, it MUST retreat to the start of that triplet. In normal browser URL serialization, non-ASCII characters are generally percent-encoded, but the implementation must still be defensive.
-7. Truncation is a window-title safety mechanism, not a claim that the shortened string is a complete canonical URL. Classification rules that require content beyond the limit will not match.
+1. The extension MUST NOT read `location.pathname`, and MUST NOT reconstruct a path from `location.href` or from page contents.
+2. The reduced URL MUST end in exactly one `/` immediately after the origin, so that it round-trips as `origin + pathname` for a root path.
+3. Every page of one site MUST produce an identical reduced URL. In-page, query-only, and hash-only navigation therefore cannot change it. A legitimate page-title change during such navigation may still cause the marker to be re-applied to the new clean title.
+4. Because the reduced URL is bounded by the origin, it needs no length limit, truncation, surrogate-pair handling, or percent-triplet handling. An implementation MUST NOT reintroduce a pathname bound as a way to reintroduce paths.
 
-### 6.1 Privacy caveat
+### 6.1 Privacy rationale
 
-Removing query strings and fragments materially reduces exposure but does not make paths non-sensitive. Paths may contain reset tokens, document names, patient identifiers, account identifiers, or other private data. The desktop app MUST therefore treat the reduced URL as privacy-sensitive input. Time desktop v1 MUST derive the normalized domain and discard the raw origin/path immediately; it MUST NOT persist the path or make path changes a session identity without a separately approved design.
+Paths, query strings, and fragments are the URL components that carry reset tokens, document names, patient identifiers, account identifiers, and other private data. The extension reads none of them. The origin is the least the marker can disclose while still letting the desktop app tell one website from another, and it is the whole of what the marker discloses.
+
+This matters more than for an ordinary in-browser reader: the marker is deliberately placed in the window title, which leaves the browser's protection and is readable by any software that can read window titles (§8.3). Limiting the marker to the origin is what makes that boundary crossing defensible.
+
+The desktop app MUST still treat the reduced URL as privacy-sensitive input, derive the normalized domain, and discard the raw origin immediately.
 
 ## 7. Title marker protocol
 
@@ -227,7 +228,9 @@ The marker MUST be a terminal suffix. Versioning is mandatory so future formats 
 
 The version token trails the reduced URL rather than leading it. A browser tab strip truncates the title from the right, so a leading token would spend the first visible characters naming the marker instead of showing the site. Placing it last means the opening delimiter costs two characters instead of fourteen.
 
-That choice makes the opening delimiter `[[` non-distinctive: both a page-authored title and a percent-decoded `location.pathname` may contain it. Parsers MUST therefore resolve the marker start by candidate validation rather than by the first match, as specified in §16.2.
+That choice makes the opening delimiter `[[` non-distinctive: a page-authored title may contain it, including a title crafted to imitate a marker. Parsers MUST therefore resolve the marker start by candidate validation rather than by the first match, as specified in §16.2.
+
+Candidate validation MUST accept any `origin + pathname` candidate, not only the root-path form this version writes. A page that authors a convincing terminal marker is then recognized and replaced rather than left standing in the title ahead of the real one.
 
 ### 7.2 Extension write behavior
 
@@ -249,7 +252,7 @@ If a page rewrites its title, the next title signal MUST preserve the page's new
 
 Only the terminal suffix is transport data. Marker-like text in the middle of a legitimate page title MUST remain part of the page title. The desktop parser MUST NOT scan for and remove arbitrary non-terminal occurrences.
 
-The URL comes from browser-canonical `origin + pathname`. The extension MUST NOT accept marker content from page script, DOM attributes, or messages.
+The URL comes from browser-canonical `origin`. The extension MUST NOT accept marker content from page script, DOM attributes, or messages.
 
 ## 8. Privacy model
 
@@ -258,7 +261,6 @@ The URL comes from browser-canonical `origin + pathname`. The extension MUST NOT
 The extension reads only:
 
 - the current top-level page origin;
-- the current top-level page pathname;
 - the current page title.
 
 The extension writes only:
@@ -267,6 +269,7 @@ The extension writes only:
 
 The extension does not read:
 
+- the page path, query string, or fragment;
 - page text or rendered content;
 - form inputs or passwords;
 - cookies;
@@ -294,7 +297,7 @@ The implementation and public disclosure MUST state this distinction plainly. Th
 
 ### 8.3 OS-visible title boundary
 
-The reduced URL is intentionally placed in a window title visible to the operating system and to software that can inspect window titles. The privacy claim MUST NOT imply that the path remains confined inside the browser.
+The reduced URL is intentionally placed in a window title visible to the operating system and to software that can inspect window titles. The privacy claim MUST NOT imply that the origin remains confined inside the browser. Limiting the marker to the origin (§6.1) is what keeps that exposure proportionate.
 
 Time is the next privacy boundary. It MUST extract the marker before applying its existing window-title storage setting, and MUST keep title storage independent from URL-based classification.
 
@@ -348,9 +351,9 @@ The Chromium build targets Manifest V3 and SHOULD be structurally equivalent to:
 ```json
 {
   "manifest_version": 3,
-  "name": "Time Website Integration",
+  "name": "Time Web Extension",
   "version": "1.0.0",
-  "description": "Exposes the current website origin and path in the browser title for the local Time desktop app.",
+  "description": "Adds the current site’s address to the browser title for the Time desktop app to read. Nothing leaves your device.",
   "incognito": "not_allowed",
   "content_scripts": [
     {
@@ -416,7 +419,7 @@ Conceptual Firefox-only metadata:
 ```
 
 The final production ID MUST be stable and owned by Time. Firefox declares
-`browsingActivity` because the origin and path leave the local browser through
+`browsingActivity` because the site origin leaves the local browser through
 the title marker, and `websiteContent` because the extension reads and
 preserves the page title. These declarations describe the local handoff; they
 do not add runtime API permissions or imply remote collection. Firefox 140 is
@@ -443,7 +446,7 @@ The content script MUST combine these signals:
 | `visibilitychange` to visible | Check immediately and start visible-page polling. |
 | `visibilitychange` to hidden | Stop visible-page polling. |
 | Window `focus` | Check immediately. |
-| Visible-page interval | Compare current `origin + pathname` every 500 ms. |
+| Visible-page interval | Compare the current `origin` every 500 ms. |
 
 The DOM observer SHOULD monitor enough of the document to detect creation, replacement, and text changes of `<title>` without inspecting unrelated content values. Observer callbacks MUST be debounced or reconciled idempotently to avoid loops.
 
@@ -454,9 +457,9 @@ The DOM observer SHOULD monitor enough of the document to detect creation, repla
 - At most one interval may exist per document.
 - It MUST be stopped when the page becomes hidden and during teardown where applicable.
 - Becoming visible MUST trigger an immediate check before or while starting the interval.
-- A `pushState` or `replaceState` pathname change on a visible page MUST reach the title within approximately one interval, with an acceptance bound of **750 ms** under normal test conditions.
+- A `pushState` or `replaceState` navigation that changes the origin on a visible page MUST reach the title within approximately one interval, with an acceptance bound of **750 ms** under normal test conditions. A same-site path change MUST NOT change the marker, because the marker does not encode the path.
 
-This polling is deliberately narrow: compare the already accessible `location.origin + location.pathname`; do not read the DOM on every tick unless reconciliation is required.
+This polling is deliberately narrow: compare the already accessible `location.origin`; do not read the DOM on every tick unless reconciliation is required.
 
 ### 12.3 Explicitly excluded approaches
 
@@ -483,7 +486,7 @@ Expected behavior:
 
 ```text
 Normal window:
-Time may receive origin + pathname through the title marker.
+Time may receive the site origin through the title marker.
 
 Incognito/private window:
 No Time content script and no marker. Time may still observe ordinary browser
@@ -559,16 +562,18 @@ recognized browser process + raw OS title
     v
 strict terminal TIME_URL_V1 parse
     |-- clean page title
-    `-- validated origin + pathname
+    `-- validated origin
               |
               v
        derive normalized host
               |
               |-- existing Website rules/exclusions/session domain
-              `-- discard raw origin + pathname
+              `-- discard the raw origin
 ```
 
-Desktop v1 MUST NOT add a URL/path column, path-rule type, path-history view, or new session-splitting identity. A path-only navigation will split a Time session only when another existing identity component, such as the clean page title, also changes. This is intentional until path-aware behavior is separately designed.
+Desktop v1 MUST NOT add a URL/path column, path-rule type, path-history view, or new session-splitting identity. No path reaches the desktop, so a path-only navigation splits a Time session only when another existing identity component, such as the clean page title, also changes.
+
+The raw OS title is what the browser renders, not what the extension wrote: browsers append their own window suffix (`" - Google Chrome"`, `" - Mozilla Firefox"`), so a marker that is terminal in `document.title` arrives non-terminal here. The desktop parser MUST therefore retry its strict terminal parse against the title with that browser suffix removed, and MUST return the title untouched when neither attempt finds a valid marker.
 
 The implementation points in the current Time repository are:
 
@@ -606,13 +611,13 @@ The parser MUST recognize only a terminal V1 marker. A recommended conceptual pa
 Implementation requirements:
 
 1. Invoke browser-marker parsing only for an executable/process already recognized by Time as a supported browser. Do not interpret the marker in arbitrary application titles.
-2. Require the title to end with `:TIME_URL_V1]]`; that literal fixes the end of the candidate. Then resolve the candidate's start by scanning occurrences of `[[` right to left, accepting the first whose candidate satisfies every rule below. Do not accept the rightmost `[[` unconditionally: a pathname may contain `[[`, which would otherwise truncate the candidate and reject a valid marker. Abandon the scan once a candidate exceeds the length ceiling in requirement 8, since widening it can only make it longer.
+2. Require the title to end with `:TIME_URL_V1]]`; that literal fixes the end of the candidate. If the raw title does not, retry once against the title with a recognized browser window suffix removed (§15), because the marker is terminal in the page but not in the window title the OS reports. Then resolve the candidate's start by scanning occurrences of `[[` right to left, accepting the first whose candidate satisfies every rule below. Do not accept the rightmost `[[` unconditionally: a candidate may itself contain `[[`, which would otherwise truncate it and reject a valid marker. Abandon the scan once a candidate exceeds the length ceiling in requirement 8, since widening it can only make it longer.
 3. Do not accept trailing characters after `]]`.
 4. Extract the candidate without URL-decoding it.
 5. Require an absolute `http:` or `https:` URL.
 6. Reject candidates containing a username, password, query, or fragment.
 7. Require a non-empty host.
-8. Enforce a conservative total candidate-length limit derived from the 4,096-character pathname limit plus reasonable origin overhead; **8,192 characters** is the v1 parser ceiling.
+8. Enforce a conservative total candidate-length limit of **8,192 characters**. The extension's own marker is bounded by the origin and never approaches this, but the candidate under inspection may be page-authored text, so the ceiling bounds the right-to-left scan rather than the extension's output.
 9. On success, remove the marker and only its owned separator space from the page title.
 10. On failure, treat the entire OS title as an ordinary title and return `reducedUrl: null`.
 11. Unknown marker versions MUST be treated as ordinary title text until their parser is explicitly implemented.
@@ -645,12 +650,12 @@ Turning **Store window titles** off MUST discard the clean original page title b
 Required desktop v1 flow:
 
 ```text
-reduced origin/path -> validate -> derive normalized domain
-                    -> existing Website rules/classification
-                    -> discard raw origin/path
+reduced origin -> validate -> derive normalized domain
+               -> existing Website rules/classification
+               -> discard the raw origin
 ```
 
-Time MUST NOT persist the reduced URL or path, add path-aware rules, or make a path-only change split a session merely because the extension makes paths available. If a UI feature later requires historical URLs or paths, define schema migration, matching semantics, precedence, retention, visibility, deletion, export, exclusions, and privacy controls in a separate approved specification.
+Time MUST NOT persist the reduced URL or add path-aware rules. Paths are unavailable by construction, not merely unused: the extension never reads one, so no path can reach this flow. If a UI feature later requires historical URLs or paths, it requires a new marker version as well as schema migration, matching semantics, precedence, retention, visibility, deletion, export, exclusions, and privacy controls in a separate approved specification.
 
 ### 16.5 Multiple or stale markers
 
@@ -775,11 +780,11 @@ The local test site and browser suite MUST cover:
 8. Repeated and rapid `<title>` changes.
 9. Query-string-only navigation.
 10. Hash-only navigation.
-11. Encoded pathname characters.
+11. Deep, encoded, and unusually long paths, none of which may reach the marker.
 12. Empty/root pathname behavior.
 13. Non-default ports.
-14. Pathnames at 4,096 characters.
-15. Pathnames over 4,096 characters.
+14. Same-site navigation across many distinct paths.
+15. Cross-origin navigation.
 16. Multiple open tabs.
 17. Rapid tab switching.
 18. Hidden/background tabs.
@@ -818,22 +823,23 @@ V1 is accepted only when all of the following pass:
 
 ### URL and marker correctness
 
-- `https://example.com/a?foo=123` produces a marker containing exactly `https://example.com/a`.
-- `https://example.com/a#section` produces a marker containing exactly `https://example.com/a`.
-- `https://example.com:8443/a` preserves `:8443`.
-- `/my%20documents/report` remains encoded and is not decoded.
-- A pathname longer than 4,096 code units is safely bounded.
+- `https://example.com/a?foo=123` produces a marker containing exactly `https://example.com/`.
+- `https://example.com/a#section` produces a marker containing exactly `https://example.com/`.
+- `https://example.com:8443/a` preserves `:8443` and produces `https://example.com:8443/`.
+- `/my%20documents/report` never appears in the marker in any form, encoded or decoded.
+- Every page of one site produces a byte-identical marker.
 - Exactly one terminal V1 marker exists after reconciliation.
 - Page-authored title changes remain visible, with the current marker appended.
 - The desktop parser returns the clean title without marker text.
 - Malformed, oversized, unsupported-scheme, query-bearing, fragment-bearing, and unknown-version candidates fail closed without throwing.
 - Desktop v1 derives the same normalized domain Time currently derives from an ordinary supported URL title.
-- Desktop v1 does not persist the reduced URL/path or add a path-only session boundary.
+- Desktop v1 does not persist the reduced URL or add a path-only session boundary.
+- The desktop parser recognizes a marker behind a browser window suffix (`" - Google Chrome"`, `" - Mozilla Firefox"`), and leaves a title with no valid marker untouched.
 - With title storage disabled, the clean title is discarded while domain extraction and Website exclusions still work.
 
 ### Navigation reliability
 
-- A visible-page `pushState(..., "/b")` or `replaceState(..., "/b")` updates the marker within 750 ms under normal test conditions.
+- A visible-page `pushState` or `replaceState` that changes the origin updates the marker within 750 ms under normal test conditions; one that changes only the path leaves the marker unchanged.
 - Back/forward and back-forward-cache restoration refresh immediately on their event signal.
 - A hidden tab has no continuous 500 ms interval.
 - A tab becoming visible checks its path immediately and resumes one interval only.
@@ -851,7 +857,7 @@ V1 is accepted only when all of the following pass:
 - No remote code, analytics, advertising, or telemetry exists.
 - Time's **Store window titles** setting applies to the clean title independently of domain extraction and Website classification.
 - The marker is never stored as part of a page title.
-- Raw origin/path values are discarded after normalized-domain derivation and are not retained as browsing history.
+- Raw origin values are discarded after normalized-domain derivation and are not retained as browsing history.
 - Existing domain-rule matching, Website exclusions, and supported-browser configuration continue to work without a schema migration.
 
 ### Cross-browser packaging
@@ -865,22 +871,23 @@ V1 is accepted only when all of the following pass:
 
 ### 21.1 Short store disclosure
 
-> Time Website Integration has one purpose: it adds the current website's origin and path to the browser window title so the local Time desktop app can identify the website and make a privacy-reduced path available locally. It excludes query parameters and URL fragments. This is a local handoff to Time: the extension does not persist the browsing data, send it over a network, upload it to the developer, or sell or share it with third parties. It does not use analytics, advertising, telemetry, or remote code or run in private browsing windows. Time desktop v1 derives the website domain and discards the raw origin and path.
+> Time Web Extension has one purpose: it adds the current website's address to the browser window title so the local Time desktop app can identify the website. It reads the site origin only, and excludes paths, query parameters, and URL fragments. This is a local handoff to Time: the extension does not persist the browsing data, send it over a network, upload it to the developer, or sell or share it with third parties. It does not use analytics, advertising, telemetry, or remote code or run in private browsing windows. Time desktop v1 derives the website domain and discards the raw origin.
 
 ### 21.2 Site-access explanation
 
-> Your browser may warn that this extension can read and change data on websites you visit. Broad site access is required so the extension can update the title automatically on ordinary HTTP and HTTPS pages. The extension actually reads only the current page's origin, path, and title, and writes only the title. It does not read page text, forms, passwords, cookies, browsing history, local storage, or network traffic.
+> Your browser may warn that this extension can read and change data on websites you visit. Broad site access is required so the extension can update the title automatically on ordinary HTTP and HTTPS pages. The extension actually reads only the current page's origin and title, and writes only the title. It does not read the page path, query string, fragment, page text, forms, passwords, cookies, browsing history, local storage, or network traffic.
 
-### 21.3 Path-sensitivity disclosure
+### 21.3 Marker-scope disclosure
 
-> Time excludes query parameters and fragments, but website paths can still contain private information. The path is placed in the operating-system-visible browser title. Private browsing is excluded. Time desktop v1 derives the website domain and discards the raw origin and path; it does not retain path history. Time's desktop privacy settings separately determine whether the ordinary page title is stored.
+> Paths, query strings, and fragments are the parts of a web address that can carry private information, and this extension reads none of them. Only the site origin is placed in the operating-system-visible browser title, so every page of one website produces the same marker. Private browsing is excluded. Time desktop v1 derives the website domain and discards the raw origin; it retains no browsing history. Time's desktop privacy settings separately determine whether the ordinary page title is stored.
 
 Public documentation and store listings MUST NOT overstate privacy by saying
 the extension has no access to or does not transmit browsing data. It reads the
-current origin, pathname, and title and deliberately hands them to the local
-Time product through the OS-visible browser title. The accurate claim is that
-it does not persist the raw origin/path, send browsing data over a network,
-upload it to the developer, or sell or share it with third parties.
+current origin and title and deliberately hands them to the local Time product
+through the OS-visible browser title. The accurate claim is that it reads no
+path, query string, or fragment, and does not persist the raw origin, send
+browsing data over a network, upload it to the developer, or sell or share it
+with third parties.
 
 ## 22. Recommended v1 scope
 
@@ -901,8 +908,8 @@ No native messaging
 No telemetry or analytics
 No settings, popup, or options page
 No incognito/private browsing
-location.origin + location.pathname only
-No query string or fragment
+location.origin only
+No path, query string, or fragment
 Versioned terminal title marker
 500 ms polling only while the page is visible
 Event-driven title, focus, visibility, popstate, and pageshow reconciliation
@@ -919,8 +926,8 @@ Do not add `webNavigation` in v1. Although it is a technically direct SPA-naviga
 
 The following require separate approval and must not be inferred during implementation:
 
-- persistent URL/path storage, path-aware rules, or path-only session splitting in Time;
-- user-configurable path redaction or per-site exclusions;
+- reading the page path at all, whether for persistent storage, path-aware rules, or path-only session splitting, which would require a new marker version;
+- user-configurable per-site exclusions;
 - optional private-browsing support;
 - direct extension-to-desktop communication;
 - support for local files or additional protocols;
@@ -936,7 +943,7 @@ The following require separate approval and must not be inferred during implemen
 3. Implement pure URL reduction and title reconciliation functions.
 4. Implement the content-script lifecycle and visible-page navigation watcher.
 5. Add extension unit, integration, manifest, and privacy tests.
-6. In the Time repository, add strict V1 parsing before legacy parsing, derive the existing normalized domain, strip the complete marker from the clean title, and discard the raw origin/path.
+6. In the Time repository, add strict V1 parsing before legacy parsing, retry the strict parse behind a browser window suffix, derive the existing normalized domain, strip the complete marker from the clean title, and discard the raw origin.
 7. Preserve the current schema, domain rules, Website exclusions, title-storage behavior, browser configuration, and two-tick title debounce.
 8. Replace Time's third-party extension links/copy and expand its static store-URL allowlist for the first-party listings.
 9. Generate and statically verify Chromium and Firefox manifests/packages.

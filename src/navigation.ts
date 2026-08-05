@@ -131,7 +131,7 @@ export function startContentScript(
     if (
       current !== null
       && (
-        current.reducedUrl !== state.lastReducedUrl
+        current !== state.lastReducedUrl
         || document.title !== state.lastWrittenTitle
         || titleStructureChanged
       )

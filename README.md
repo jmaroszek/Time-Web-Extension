@@ -1,18 +1,18 @@
 # Time Web Extension
 
-Time Web Extension is a deliberately small browser extension for the local-first Time desktop app. It places a reduced representation of the current page in the top-level browser title:
+Time Web Extension is a deliberately small browser extension for the local-first Time desktop app. It places the current site's origin in the top-level browser title:
 
 ```text
-<page title> [[<location.origin><location.pathname>:TIME_URL_V1]]
+<page title> [[<location.origin>/:TIME_URL_V1]]
 ```
 
 For example:
 
 ```text
-Pull request [[https://github.com/example/project/pull/42:TIME_URL_V1]]
+Pull request [[https://github.com/:TIME_URL_V1]]
 ```
 
-The extension does not include query parameters or fragments. Time desktop v1 is designed to derive the website domain from this suffix and immediately discard the raw origin and path.
+The extension does not read the page path, and never includes paths, query parameters, or fragments. Every page of one site produces the same marker. Time desktop v1 derives the website domain from this suffix and immediately discards the raw origin.
 
 > [!IMPORTANT]
 > The standalone transport and Time's corresponding first-party parser are implemented. A public release still requires production store IDs and URLs, store review/signing, and smoke tests of the exact published packages.
@@ -22,7 +22,7 @@ The complete behavioral contract is [time-browser-extension-spec.md](time-browse
 ## What it does
 
 - Runs in the top-level frame of ordinary HTTP and HTTPS pages.
-- Reads `location.origin`, `location.pathname`, and `document.title`.
+- Reads `location.origin` and `document.title`. Never reads `location.pathname`.
 - Writes one versioned, terminal marker to `document.title`.
 - Follows full navigation, SPA navigation, back/forward restoration, title changes, focus, and visibility changes.
 - Polls the visible page's reduced location every 500 ms and does not poll hidden pages.
@@ -35,17 +35,17 @@ The extension has one shared functional implementation for Chrome, Edge, Brave, 
 - No named browser API permissions.
 - No storage, cookies, history, tab enumeration, native messaging, or filesystem access.
 - No network requests, remote resources, telemetry, advertising, or analytics.
-- No page-content, form, password, iframe, query-string, or fragment inspection.
+- No page-content, form, password, iframe, path, query-string, or fragment inspection.
 - No popup, options page, account, or settings.
 - No private/incognito operation.
 - No support for local files, browser-internal pages, extension pages, or other protocols.
 
 Broad HTTP/HTTPS site access is still required so the content script can run automatically. Browser permission text describes what such access could technically allow; the packaged implementation is intentionally narrower and is checked during every build.
 
-The title marker is a local handoff to Time. Browser stores classify the origin,
-path, and preserved title as handled browsing data even though the extension
-does not persist it or send it over a network. See [PRIVACY.md](PRIVACY.md) for
-the exact data flow and store declarations.
+The title marker is a local handoff to Time. Browser stores classify the origin
+and the preserved title as handled browsing data even though the extension does
+not persist it or send it over a network. See [PRIVACY.md](PRIVACY.md) for the
+exact data flow and store declarations.
 
 ## Development
 

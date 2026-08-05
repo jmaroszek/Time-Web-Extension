@@ -83,4 +83,27 @@ describe("privacy surface", () => {
     expect(source).not.toContain("history.pushState =");
     expect(source).not.toContain("history.replaceState =");
   });
+
+  it("never reads the page path", async () => {
+    const source = await sourceText();
+    // The marker reports the site only. `location.pathname` is absent from the
+    // PageLocation type, so reading a path cannot compile -- this asserts the
+    // same guarantee against the text, where a widened type would show up.
+    expect(source).not.toContain("location.pathname");
+    expect(source).not.toContain("\"pathname\"");
+    expect(source).not.toContain("boundPathname");
+  });
+
+  it("marks every page of one site with the same site-only value", async () => {
+    const { reducePageLocation } = await import("../src/url");
+    const marker = reducePageLocation({
+      protocol: "https:",
+      origin: "https://example.com"
+    });
+    expect(marker).toBe("https://example.com/");
+    const parsed = new URL(marker as string);
+    expect(parsed.pathname).toBe("/");
+    expect(parsed.search).toBe("");
+    expect(parsed.hash).toBe("");
+  });
 });

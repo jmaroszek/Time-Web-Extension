@@ -2,35 +2,37 @@
 
 **Effective date:** August 5, 2026
 
-Time Web Extension has one purpose: it adds the current website's origin and path to the browser window title so the local Time desktop app can identify the website and make a privacy-reduced path available locally.
+Time Web Extension has one purpose: it adds the current website's address to the browser window title so the local Time desktop app can identify the website.
 
 ## Data accessed and local handoff
 
 On an ordinary top-level HTTP or HTTPS page, the extension reads only:
 
 - the current page origin;
-- the current page pathname;
 - the current page title.
 
 It writes only the current top-level page title. The value added to that title is exactly:
 
 ```text
-location.origin + location.pathname
+location.origin + "/"
 ```
 
-The extension never includes query parameters, URL fragments, or credentials in its marker. It does not decode the pathname.
+The extension does not read the page path. It never includes paths, query
+parameters, URL fragments, or credentials in its marker. Every page of one
+website produces the same marker, so the marker distinguishes sites from each
+other and nothing finer.
 
-This title marker is a deliberately local handoff. It makes the reduced origin
-and path available to the operating system and to the local Time desktop app,
-which already reads the foreground browser title. Time validates the marker,
-derives the normalized website domain, and immediately discards the raw origin
-and path. Time's separate **Store window titles** setting determines whether the
-ordinary page title is retained.
+This title marker is a deliberately local handoff. It makes the site origin
+available to the operating system and to the local Time desktop app, which
+already reads the foreground browser title. Time validates the marker, derives
+the normalized website domain, and immediately discards the raw origin. Time's
+separate **Store window titles** setting determines whether the ordinary page
+title is retained.
 
 Browser stores classify this local handoff as handling browsing data even
 though nothing is sent over a network. Firefox therefore declares
-`browsingActivity` for the origin and path and `websiteContent` for the page
-title it reads and preserves.
+`browsingActivity` for the origin and `websiteContent` for the page title it
+reads and preserves.
 
 ## Data not otherwise accessed or retained
 
@@ -48,13 +50,25 @@ Your browser may warn that this extension can read and change data on websites y
 
 The source and final package are designed to be inspectable. Automated package checks reject named browser permissions, unexpected host scope, background processes, storage and network APIs, remote resources, telemetry, and divergent Chromium/Firefox functional code. Firefox's data declarations describe the local handoff above; they do not grant an additional runtime API capability.
 
-## Path sensitivity and the operating-system boundary
+## Marker scope and the operating-system boundary
 
-Removing query strings and fragments materially reduces exposure, but paths can still contain reset tokens, document names, patient identifiers, account identifiers, or other private information.
+Paths, query strings, and fragments are the parts of a URL that carry reset
+tokens, document names, patient identifiers, account identifiers, and other
+private information. The extension does not read or transmit any of them. The
+marker is the site origin, which is the least it can disclose and still let Time
+tell one website from another.
 
-The path is intentionally placed in the browser title. It is therefore visible to the operating system and to other software capable of reading window titles; it is not confined inside the browser.
+That origin is intentionally placed in the browser title. It is therefore
+visible to the operating system and to other software capable of reading window
+titles; it is not confined inside the browser. This is why the marker is limited
+to the origin.
 
-Private browsing is excluded. Time desktop v1 is designed to validate the marker, derive the normalized website domain, and discard the raw origin and path. It does not retain path history. Time's separate **Store window titles** setting determines whether the ordinary clean page title is stored and must not disable domain-based Website rules or exclusions.
+Private browsing is excluded. Time desktop v1 is designed to validate the
+marker, derive the normalized website domain, and discard the raw origin. Time's
+separate **Store window titles** setting determines whether the ordinary clean
+page title is stored and must not disable domain-based Website rules or
+exclusions. Page titles are page-authored text and can themselves be revealing,
+which is why that setting is off unless you turn it on.
 
 ## Limited use
 

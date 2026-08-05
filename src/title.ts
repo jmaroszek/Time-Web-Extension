@@ -10,10 +10,6 @@ export type RuntimeState = {
   lastReducedUrl: string | null;
   lastWrittenTitle: string | null;
   lastCleanTitle: string;
-  // Spec 5.3 requires this ephemeral safety signal even though v1 has no
-  // reader: it is deliberately never added to the marker, persisted, logged,
-  // or reported. It is specified state, not a leftover -- do not drop it.
-  pathnameWasTruncated: boolean;
   pollTimer: number | null;
 };
 
@@ -31,7 +27,6 @@ export const INITIAL_RUNTIME_STATE: RuntimeState = {
   lastReducedUrl: null,
   lastWrittenTitle: null,
   lastCleanTitle: "",
-  pathnameWasTruncated: false,
   pollTimer: null
 };
 
@@ -114,15 +109,15 @@ export function reconcileTitle(
   location: PageLocation,
   state: RuntimeState
 ): RuntimeState {
-  const reduced = reducePageLocation(location);
-  if (reduced === null || document.head === null) {
+  const reducedUrl = reducePageLocation(location);
+  if (reducedUrl === null || document.head === null) {
     return state;
   }
 
   const currentTitle = document.title;
   if (
     currentTitle === state.lastWrittenTitle
-    && reduced.reducedUrl === state.lastReducedUrl
+    && reducedUrl === state.lastReducedUrl
   ) {
     return state;
   }
@@ -130,7 +125,7 @@ export function reconcileTitle(
   const originalTitle = currentTitle === state.lastWrittenTitle
     ? state.lastCleanTitle
     : splitTerminalV1Marker(currentTitle).originalTitle;
-  const nextTitle = composeTitle(originalTitle, reduced.reducedUrl);
+  const nextTitle = composeTitle(originalTitle, reducedUrl);
 
   if (currentTitle !== nextTitle) {
     try {
@@ -142,10 +137,9 @@ export function reconcileTitle(
 
   return {
     ...state,
-    lastReducedUrl: reduced.reducedUrl,
+    lastReducedUrl: reducedUrl,
     lastWrittenTitle: nextTitle,
-    lastCleanTitle: originalTitle,
-    pathnameWasTruncated: reduced.pathnameWasTruncated
+    lastCleanTitle: originalTitle
   };
 }
 

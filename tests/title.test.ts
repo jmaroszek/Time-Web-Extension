@@ -15,8 +15,7 @@ import {
 
 const locationA = {
   protocol: "https:",
-  origin: "https://example.com",
-  pathname: "/a"
+  origin: "https://example.com"
 };
 const fixtures = JSON.parse(readFileSync(
   path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures", "protocol.json"),
@@ -163,7 +162,7 @@ describe("reconcileTitle", () => {
     const first = reconcileTitle(target, locationA, { ...INITIAL_RUNTIME_STATE });
     const second = reconcileTitle(target, locationA, first);
 
-    expect(target.title).toBe("Page [[https://example.com/a:TIME_URL_V1]]");
+    expect(target.title).toBe("Page [[https://example.com/:TIME_URL_V1]]");
     expect(target.writes).toBe(1);
     expect(second).toBe(first);
   });
@@ -174,17 +173,29 @@ describe("reconcileTitle", () => {
     target.title = "Second";
     const second = reconcileTitle(target, locationA, first);
 
-    expect(target.title).toBe("Second [[https://example.com/a:TIME_URL_V1]]");
+    expect(target.title).toBe("Second [[https://example.com/:TIME_URL_V1]]");
     expect(second.lastCleanTitle).toBe("Second");
   });
 
-  it("updates the marker after a pathname change without nesting", () => {
+  it("updates the marker after a site change without nesting", () => {
     const target = titleDocument("Page");
     const first = reconcileTitle(target, locationA, { ...INITIAL_RUNTIME_STATE });
-    const second = reconcileTitle(target, { ...locationA, pathname: "/b" }, first);
+    const second = reconcileTitle(
+      target,
+      { ...locationA, origin: "https://other.example" },
+      first
+    );
 
-    expect(target.title).toBe("Page [[https://example.com/b:TIME_URL_V1]]");
+    expect(target.title).toBe("Page [[https://other.example/:TIME_URL_V1]]");
     expect(second.lastCleanTitle).toBe("Page");
+  });
+
+  it("strips a path marker left by an earlier extension version", () => {
+    const target = titleDocument("Page [[https://example.com/private/path:TIME_URL_V1]]");
+    const next = reconcileTitle(target, locationA, { ...INITIAL_RUNTIME_STATE });
+
+    expect(target.title).toBe("Page [[https://example.com/:TIME_URL_V1]]");
+    expect(next.lastCleanTitle).toBe("Page");
   });
 
   it("restores a marker removed by the page", () => {
@@ -192,14 +203,14 @@ describe("reconcileTitle", () => {
     const first = reconcileTitle(target, locationA, { ...INITIAL_RUNTIME_STATE });
     target.title = "Page";
     reconcileTitle(target, locationA, first);
-    expect(target.title).toBe("Page [[https://example.com/a:TIME_URL_V1]]");
+    expect(target.title).toBe("Page [[https://example.com/:TIME_URL_V1]]");
   });
 
   it("replaces a page-supplied valid terminal candidate with the current location", () => {
     const target = titleDocument("Page [[https://attacker.example/private:TIME_URL_V1]]");
     const next = reconcileTitle(target, locationA, { ...INITIAL_RUNTIME_STATE });
-    expect(target.title).toBe("Page [[https://example.com/a:TIME_URL_V1]]");
-    expect(next.lastReducedUrl).toBe("https://example.com/a");
+    expect(target.title).toBe("Page [[https://example.com/:TIME_URL_V1]]");
+    expect(next.lastReducedUrl).toBe("https://example.com/");
   });
 
   it("does nothing before a head exists or on an unsupported page", () => {
@@ -208,7 +219,7 @@ describe("reconcileTitle", () => {
     const initial = { ...INITIAL_RUNTIME_STATE };
     expect(reconcileTitle(noHead, locationA, initial)).toBe(initial);
     expect(reconcileTitle(unsupported, {
-      protocol: "file:", origin: "null", pathname: "/private"
+      protocol: "file:", origin: "null"
     }, initial)).toBe(initial);
     expect(noHead.writes).toBe(0);
     expect(unsupported.writes).toBe(0);

@@ -47,7 +47,7 @@ describe("content-script lifecycle", () => {
   it("marks the initial top-level page and starts one visible interval", () => {
     const stop = start();
     expect(document.title).toBe(
-      `Initial [[${window.location.origin}/a:TIME_URL_V1]]`
+      `Initial [[${window.location.origin}/:TIME_URL_V1]]`
     );
     expect(vi.getTimerCount()).toBe(1);
     stop();
@@ -59,51 +59,52 @@ describe("content-script lifecycle", () => {
     document.title = "Changed";
     await flushMutationWork();
     expect(document.title).toBe(
-      `Changed [[${window.location.origin}/a:TIME_URL_V1]]`
+      `Changed [[${window.location.origin}/:TIME_URL_V1]]`
     );
     expect(document.title.match(/:TIME_URL_V1\]\]/g)).toHaveLength(1);
     stop();
   });
 
-  it("detects pushState within one polling interval", () => {
+  it("keeps one site-only marker across in-page navigation", () => {
     const stop = start();
-    window.history.pushState({}, "", "/b?private=yes#hidden");
-    vi.advanceTimersByTime(POLL_INTERVAL_MS - 1);
-    expect(document.title).toContain(`${window.location.origin}/a:TIME_URL_V1]]`);
-    vi.advanceTimersByTime(1);
-    expect(document.title).toContain(`${window.location.origin}/b:TIME_URL_V1]]`);
+    const marker = `[[${window.location.origin}/:TIME_URL_V1]]`;
+    window.history.pushState({}, "", "/b/deep/page?private=yes#hidden");
+    vi.advanceTimersByTime(POLL_INTERVAL_MS * 2);
+    expect(document.title).toBe(`Initial ${marker}`);
+    expect(document.title).not.toContain("/b/deep/page");
     expect(document.title).not.toContain("private=yes");
     expect(document.title).not.toContain("hidden");
+    expect(document.title.match(/:TIME_URL_V1\]\]/g)).toHaveLength(1);
     stop();
   });
 
-  it("responds immediately to popstate and pageshow", () => {
+  it("responds to popstate and pageshow without leaking the new path", () => {
     const stop = start();
+    const marker = `[[${window.location.origin}/:TIME_URL_V1]]`;
     window.history.replaceState({}, "", "/pop");
     window.dispatchEvent(new PopStateEvent("popstate"));
-    expect(document.title).toContain(`${window.location.origin}/pop:TIME_URL_V1]]`);
+    expect(document.title).toBe(`Initial ${marker}`);
 
     window.history.replaceState({}, "", "/shown");
     window.dispatchEvent(new PageTransitionEvent("pageshow"));
-    expect(document.title).toContain(`${window.location.origin}/shown:TIME_URL_V1]]`);
+    expect(document.title).toBe(`Initial ${marker}`);
     expect(vi.getTimerCount()).toBe(1);
     stop();
   });
 
-  it("stops hidden polling, checks immediately when visible, and never duplicates timers", () => {
+  it("stops hidden polling, resumes when visible, and never duplicates timers", () => {
     const stop = start();
     setVisibility("hidden");
     document.dispatchEvent(new Event("visibilitychange"));
     expect(vi.getTimerCount()).toBe(0);
 
-    window.history.replaceState({}, "", "/hidden-change");
     vi.advanceTimersByTime(POLL_INTERVAL_MS * 2);
-    expect(document.title).toContain(`${window.location.origin}/a:TIME_URL_V1]]`);
+    expect(vi.getTimerCount()).toBe(0);
 
     setVisibility("visible");
     document.dispatchEvent(new Event("visibilitychange"));
     document.dispatchEvent(new Event("visibilitychange"));
-    expect(document.title).toContain(`${window.location.origin}/hidden-change:TIME_URL_V1]]`);
+    expect(document.title).toContain(`${window.location.origin}/:TIME_URL_V1]]`);
     expect(vi.getTimerCount()).toBe(1);
     stop();
   });
@@ -126,7 +127,7 @@ describe("content-script lifecycle", () => {
     document.head.append(replacement);
     await flushMutationWork();
     expect(document.title).toBe(
-      `Replacement [[${window.location.origin}/a:TIME_URL_V1]]`
+      `Replacement [[${window.location.origin}/:TIME_URL_V1]]`
     );
     stop();
   });
@@ -134,14 +135,14 @@ describe("content-script lifecycle", () => {
   it("marks a head with no initial title and later yields to a page-created title", async () => {
     document.querySelector("title")?.remove();
     const stop = start();
-    expect(document.title).toBe(`[[${window.location.origin}/a:TIME_URL_V1]]`);
+    expect(document.title).toBe(`[[${window.location.origin}/:TIME_URL_V1]]`);
 
     const pageTitle = document.createElement("title");
     pageTitle.textContent = "Created later";
     document.head.append(pageTitle);
     await flushMutationWork();
     expect(document.title).toBe(
-      `Created later [[${window.location.origin}/a:TIME_URL_V1]]`
+      `Created later [[${window.location.origin}/:TIME_URL_V1]]`
     );
     expect(document.querySelectorAll("title")).toHaveLength(1);
     stop();
@@ -152,7 +153,7 @@ describe("content-script lifecycle", () => {
     document.title = "Initial";
     await flushMutationWork();
     expect(document.title).toBe(
-      `Initial [[${window.location.origin}/a:TIME_URL_V1]]`
+      `Initial [[${window.location.origin}/:TIME_URL_V1]]`
     );
     stop();
   });
@@ -168,7 +169,7 @@ describe("content-script lifecycle", () => {
     expect(document.title).toBe("Polling fallback");
     vi.advanceTimersByTime(1);
     expect(document.title).toBe(
-      `Polling fallback [[${window.location.origin}/a:TIME_URL_V1]]`
+      `Polling fallback [[${window.location.origin}/:TIME_URL_V1]]`
     );
   });
 
@@ -184,7 +185,7 @@ describe("content-script lifecycle", () => {
     document.head.append(pageTitle);
     vi.advanceTimersByTime(POLL_INTERVAL_MS);
     expect(document.title).toBe(
-      `Late title [[${window.location.origin}/a:TIME_URL_V1]]`
+      `Late title [[${window.location.origin}/:TIME_URL_V1]]`
     );
     expect(document.querySelectorAll("title")).toHaveLength(1);
   });
@@ -203,7 +204,7 @@ describe("content-script lifecycle", () => {
       document.title = "Brand checked";
       await flushMutationWork();
       expect(document.title).toBe(
-        `Brand checked [[${window.location.origin}/a:TIME_URL_V1]]`
+        `Brand checked [[${window.location.origin}/:TIME_URL_V1]]`
       );
       stop();
     } finally {
