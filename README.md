@@ -138,4 +138,6 @@ Publisher accounts, production IDs, store URLs, signing, submission, and signed-
 
 ## License
 
-Time Website Integration is available under the [PolyForm Noncommercial License 1.0.0](LICENSE.md).
+Time Website Integration is available under the [MIT License](LICENSE.md) — it is free to
+use, modify, and redistribute, including commercially. The Time desktop application it
+pairs with is separate commercial software under its own terms.

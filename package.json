@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "description": "Privacy-reduced website integration for the local Time desktop app.",
+  "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=22"
