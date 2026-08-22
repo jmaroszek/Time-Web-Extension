@@ -4,12 +4,12 @@ Time Web Extension has one purpose: it adds the current website's address to the
 
 ## Data accessed and local handoff
 
-On an ordinary top-level HTTP or HTTPS page, the extension reads only:
+On an ordinary HTTP or HTTPS page, the extension reads only:
 
-- the current page origin;
-- the current page title.
+- the current page origin (`https://example.org`);
+- the current page title (the text shown in the browser tab, as set by the website).
 
-It writes only the current top-level page title. The value added to that title is exactly:
+It writes only that page title. The value added to it is exactly:
 
 ```text
 location.origin + "/"
@@ -20,7 +20,7 @@ parameters, URL fragments, or credentials in its marker. Every page of one
 website produces the same marker, so the marker distinguishes sites from each
 other and nothing finer.
 
-This title marker is a deliberately local handoff. It makes the site origin
+This title marker is a local handoff. It makes the site origin
 available to the operating system and to the local Time desktop app, which
 already reads the foreground browser title. Time validates the marker, derives
 the normalized website domain, and immediately discards the raw origin. Time's
@@ -61,7 +61,7 @@ visible to the operating system and to other software capable of reading window
 titles; it is not confined inside the browser. This is why the marker is limited
 to the origin.
 
-Private browsing is excluded. Time desktop v1 is designed to validate the
+Private browsing is excluded. Time desktop is designed to validate the
 marker, derive the normalized website domain, and discard the raw origin. Time's
 separate **Store window titles** setting determines whether the ordinary clean
 page title is stored and must not disable domain-based Website rules or
