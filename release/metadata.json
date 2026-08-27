@@ -2,6 +2,6 @@
   "publisher": "Jonah Maroszek",
   "chromeWebStoreUrl": "https://chromewebstore.google.com/detail/time-web-extension/gnlfnddpjedjehaeofdbpfmmjghieoke",
   "edgeAddonsUrl": null,
-  "firefoxAddonsUrl": null,
+  "firefoxAddonsUrl": "https://addons.mozilla.org/en-US/firefox/addon/time-web-extension/",
   "firefoxExtensionId": "{f324f889-b521-4fec-919e-768af7f00110}"
 }

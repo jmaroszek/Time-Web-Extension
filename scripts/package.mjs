@@ -35,6 +35,9 @@ async function collectFiles(directory, prefix = "") {
 
 async function collectSourceFiles() {
   const files = [];
+  // The Firefox source archive is assembled from this explicit list rather than
+  // from the working tree, so a new top-level document reaches reviewers only
+  // once it is added here.
   const rootFiles = [
     ".npmrc",
     "LICENSE.md",
