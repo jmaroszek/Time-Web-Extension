@@ -171,10 +171,14 @@ update it.
 4. Confirm the permissions shown by each browser match the disclosures in
    [PRIVACY.md](PRIVACY.md). A behavior change updates that policy in the same
    commit, not afterwards.
-5. Smoke-test the exact reviewed or signed package in Chrome, Edge, Brave, Opera, and Firefox, including private-browsing exclusion.
-6. Upload from `artifacts/`: the `-chromium.zip` to the Chrome Web Store, and
+5. Upload from `artifacts/`: the `-chromium.zip` to the Chrome Web Store, and
    the `-firefox.zip` to AMO with the `-source.zip` as its source-review
-   upload.
+   upload. AMO requires the source archive for every version, because the
+   content script is bundled.
+6. Smoke-test the *published* package — installed from each store, not the
+   local build — in Chrome, Edge, Brave, Opera, and Firefox, including
+   private-browsing exclusion. This cannot happen earlier: no signed Firefox
+   package exists until AMO produces one.
 7. Run `npm run verify:release`, which confirms the published Chrome and
    Firefox metadata is still complete and that the shipped marker grammar
    matches Time's parser. Edge metadata is checked only by an explicit
