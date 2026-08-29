@@ -1,6 +1,6 @@
 # Privacy
 
-Time Web Extension has one purpose: it adds the current website's address to the browser window title so the local Time desktop app can identify the website.
+Time Web Extension has one purpose: it adds the current website's address to the browser window title, so the local Time desktop app can identify the website.
 
 ## Data accessed and local handoff
 
