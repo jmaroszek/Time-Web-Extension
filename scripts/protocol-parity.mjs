@@ -12,12 +12,12 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 export const EXTENSION_FIXTURE = path.join(root, "tests", "fixtures", "protocol.json");
-export const DESKTOP_FIXTURE_RELATIVE = path.join(
-  "tracker",
-  "tests",
-  "fixtures",
-  "browser_title_protocol.json"
-);
+// Where Time keeps its copy. contracts/ since the Python tracker was deleted;
+// the older place is still searched so a Time checkout from before then matches.
+export const DESKTOP_FIXTURE_RELATIVES = [
+  path.join("contracts", "browser_title_protocol.json"),
+  path.join("tracker", "tests", "fixtures", "browser_title_protocol.json"),
+];
 
 // Set TIME_DESKTOP_REPO to check a Time checkout that is not beside this one.
 const DEFAULT_SIBLINGS = ["Time", "time"];
@@ -38,9 +38,11 @@ export async function findDesktopFixture() {
     : DEFAULT_SIBLINGS.map((name) => path.resolve(root, "..", name));
 
   for (const repository of candidates) {
-    const fixture = path.join(repository, DESKTOP_FIXTURE_RELATIVE);
-    const contents = await readIfPresent(fixture);
-    if (contents !== null) return { repository, fixture, contents };
+    for (const relative of DESKTOP_FIXTURE_RELATIVES) {
+      const fixture = path.join(repository, relative);
+      const contents = await readIfPresent(fixture);
+      if (contents !== null) return { repository, fixture, contents };
+    }
   }
   return null;
 }
