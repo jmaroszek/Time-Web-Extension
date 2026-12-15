@@ -1,0 +1,94 @@
+/* Time's dark and light surfaces, ink and "good" green, from the desktop app's
+   tokens. No web fonts: the system face, as the app uses on each platform. */
+:root {
+  --surface: #16181d;
+  --ink: #e8eaed;
+  --ink-2: #9aa0a8;
+  --edge: #2a2e36;
+  --good: #4fb389;
+  --idle: #7b828f;
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --surface: #ffffff;
+    --ink: #1f2125;
+    --ink-2: #5a5e64;
+    --edge: #c7cad0;
+    --good: #2d7956;
+    --idle: #686c72;
+    color-scheme: light;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+main {
+  width: 288px;
+  padding: 14px 16px 16px;
+}
+
+h1 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* The dot repeats the heading's meaning in color; the words carry it alone
+   for anyone who cannot see the color. */
+h1::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--idle);
+}
+
+[data-state="marking"] h1::before {
+  background: var(--good);
+}
+
+[data-state="checking"] h1::before {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--idle);
+}
+
+p {
+  margin: 8px 0 0;
+}
+
+#site {
+  margin-top: 10px;
+  padding: 6px 10px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+#detail,
+#mac-note {
+  color: var(--ink-2);
+}
+
+[hidden] {
+  display: none;
+}

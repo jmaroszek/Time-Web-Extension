@@ -1,8 +1,10 @@
 # Firefox source review
 
 This archive is the human-readable source for Time Web Extension. The
-submitted Firefox package contains one unminified `content.js` file bundled from
-the TypeScript in `src/` with esbuild.
+submitted Firefox package contains two unminified scripts, `content.js` and
+`popup.js`, each bundled from the TypeScript in `src/` with esbuild, and
+`popup.html` and `popup.css`, copied from `src/` unchanged except for line
+endings.
 
 ## Build environment
 
@@ -32,8 +34,9 @@ artifacts/time-web-extension-<version>-firefox.zip
 The build is deterministic. Compare that archive byte-for-byte or by SHA-256
 with the submitted package. `npm run package` also verifies that the Chromium
 and Firefox packages contain identical functional code, no unexpected files,
-no background process, no named browser API permissions, and no storage,
-network, telemetry, or remote-code capability.
+no background process, no named browser API permissions, no extension API call
+beyond the popup's status question, and no storage, network, telemetry, or
+remote-code capability.
 
 The complete non-browser verification suite is:
 

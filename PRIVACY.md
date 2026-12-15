@@ -27,6 +27,23 @@ the normalized website domain, and immediately discards the raw origin. Time's
 separate **Store window titles** setting determines whether the ordinary page
 title is retained.
 
+## Toolbar popup
+
+The extension has a toolbar button. Clicking it opens a small popup that says
+whether the current tab carries the marker, and for which site, for example
+"Time can see this tab: wikipedia.org".
+
+The popup does not read the tab's address itself. It asks the extension's own
+content script in that tab, which answers with the same origin it has already
+put in the title, and with whether the title still ends with the marker. The
+popup shows the site's name while it is open and keeps nothing after it
+closes. The question and the answer pass only between the two parts of the
+extension, inside the browser.
+
+When no content script answers, as on new tabs, browser settings, and store
+pages, the popup says that Time can't see the tab. It cannot tell whether the
+Time desktop app is installed, running, or recording, and it does not claim to.
+
 Browser stores classify this local handoff as handling browsing data even
 though nothing is sent over a network. Firefox therefore declares
 `browsingActivity` for the origin and `websiteContent` for the page title it
@@ -46,7 +63,7 @@ private or incognito windows.
 
 Your browser may warn that this extension can read and change data on websites you visit. Broad site access is required so the extension can update the title automatically on ordinary HTTP and HTTPS pages. That warning describes what a content script with this access could technically do, not the narrower behavior implemented here.
 
-The source and final package are designed to be inspectable. Automated package checks reject named browser permissions, unexpected host scope, background processes, storage and network APIs, remote resources, telemetry, and divergent Chromium/Firefox functional code. Firefox's data declarations describe the local handoff above; they do not grant an additional runtime API capability.
+The source and final package are designed to be inspectable. Automated package checks reject named browser permissions, unexpected host scope, background processes, storage and network APIs, remote resources, telemetry, any extension API call beyond the popup's status question, and divergent Chromium/Firefox functional code. Firefox's data declarations describe the local handoff above; they do not grant an additional runtime API capability.
 
 ## Marker scope and the operating-system boundary
 

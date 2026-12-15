@@ -29,11 +29,18 @@ for (const target of generatedTargets) {
   await mkdir(path.join(target, "icons"), { recursive: true });
 }
 
-const temporaryOutput = path.join(distRoot, "content.js");
-await build({
+// Each entry point is bundled once and copied into both packages, so the
+// Chromium and Firefox builds cannot diverge in behavior.
+const bundles = [
+  { entry: "./src/content.ts", output: "content.js" },
+  { entry: "./src/popup-main.ts", output: "popup.js" }
+];
+const staticFiles = ["popup.html", "popup.css"];
+
+for (const { entry, output } of bundles) await build({
   absWorkingDir: root,
-  entryPoints: ["./src/content.ts"],
-  outfile: "dist/content.js",
+  entryPoints: [entry],
+  outfile: `dist/${output}`,
   bundle: true,
   format: "iife",
   platform: "browser",
@@ -66,7 +73,15 @@ for (const browser of ["chromium", "firefox"]) {
     `${JSON.stringify(manifest, null, 2)}\n`,
     "utf8"
   );
-  await cp(temporaryOutput, path.join(target, "content.js"));
+  for (const { output } of bundles) {
+    await cp(path.join(distRoot, output), path.join(target, output));
+  }
+  // Written with LF endings whatever the checkout uses, so a Windows build
+  // reproduces the archive a reviewer builds on Linux byte for byte.
+  for (const name of staticFiles) {
+    const text = await readFile(path.join(root, "src", name), "utf8");
+    await writeFile(path.join(target, name), text.replaceAll("\r\n", "\n"), "utf8");
+  }
 
   for (const size of [16, 32, 48, 128]) {
     await cp(
@@ -76,5 +91,5 @@ for (const browser of ["chromium", "firefox"]) {
   }
 }
 
-await rm(temporaryOutput, { force: true });
-console.log("Built dist/chromium and dist/firefox from one content script.");
+for (const { output } of bundles) await rm(path.join(distRoot, output), { force: true });
+console.log("Built dist/chromium and dist/firefox from one content script and one popup.");

@@ -8,7 +8,9 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       include: ["src/**/*.ts"],
-      exclude: ["src/content.ts"],
+      // Browser entry points: each only hands the real browser objects to the
+      // tested modules, and the browser suites run them.
+      exclude: ["src/content.ts", "src/popup-main.ts", "src/**/*.d.ts"],
       reporter: ["text", "html"],
       thresholds: {
         lines: 90,

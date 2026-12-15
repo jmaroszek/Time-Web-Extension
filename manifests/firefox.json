@@ -4,6 +4,13 @@
   "version": "0.0.0",
   "description": "Adds the current site’s address to the browser title for the Time desktop app to read. Nothing leaves your device.",
   "incognito": "not_allowed",
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png"
+    }
+  },
   "content_scripts": [
     {
       "matches": [

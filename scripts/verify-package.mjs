@@ -20,11 +20,17 @@ const expectedFiles = [
   "icons/icon-32.png",
   "icons/icon-48.png",
   "icons/icon-128.png",
-  "manifest.json"
+  "manifest.json",
+  "popup.css",
+  "popup.html",
+  "popup.js"
 ].sort();
 const expectedMatches = ["http://*/*", "https://*/*"];
+const expectedAction = {
+  default_popup: "popup.html",
+  default_icon: { 16: "icons/icon-16.png", 32: "icons/icon-32.png" }
+};
 const forbiddenManifestKeys = [
-  "action",
   "background",
   "commands",
   "devtools_page",
@@ -45,9 +51,46 @@ const forbiddenRuntimePatterns = [
   [/(?:^|\W)indexedDB(?:\W|$)/, "IndexedDB"],
   [/(?:^|\W)caches\s*\./, "Cache API"],
   [/(?:^|\W)document\s*\.\s*cookie/, "cookies"],
-  [/(?:chrome|browser)\s*\.\s*(?:tabs|history|storage|cookies|webNavigation|webRequest|runtime)/, "privileged extension API"],
   [/['"`](?:https?:)?\/\//, "remote URL literal"]
 ];
+
+// The only extension APIs each script may touch. Any other mention of the
+// `chrome` or `browser` namespace, including an alias that would hide a later
+// call, fails the build. Neither list needs a manifest permission.
+const allowedExtensionApis = {
+  "content.js": ["chrome.runtime.onMessage", "chrome.runtime.id"],
+  "popup.js": ["chrome.tabs.query", "chrome.tabs.sendMessage", "chrome.runtime.lastError"]
+};
+
+function verifyExtensionApiUse(browser, name, script) {
+  const allowed = new Set(allowedExtensionApis[name]);
+  // esbuild keeps the source's line comments, which may say "browser" in prose.
+  const code = script.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  for (const match of code.matchAll(/\b(?:chrome|browser)\b(?:\s*\.\s*[A-Za-z_$][\w$]*){0,2}/g)) {
+    const reference = match[0].replace(/\s+/g, "");
+    if (!allowed.has(reference)) {
+      throw new Error(`${browser}: ${name} references a disallowed extension API: ${reference}`);
+    }
+  }
+}
+
+// The popup document may load only its own packaged script and stylesheet.
+function verifyPopupDocument(browser, html, css) {
+  const scripts = [...html.matchAll(/<script\b[^>]*>/gi)].map(([tag]) => tag);
+  if (scripts.length !== 1 || !/^<script src="popup\.js"( defer)?>$/.test(scripts[0])) {
+    throw new Error(`${browser}: popup.html must load popup.js and nothing else`);
+  }
+  if (/<script\b[^>]*>[^<]/i.test(html) || /\son[a-z]+\s*=/i.test(html)) {
+    throw new Error(`${browser}: popup.html must not contain inline script`);
+  }
+  const references = [...html.matchAll(/\b(?:src|href)\s*=\s*"([^"]*)"/gi)].map(([, value]) => value);
+  if (JSON.stringify(references.sort()) !== JSON.stringify(["popup.css", "popup.js"])) {
+    throw new Error(`${browser}: popup.html references unexpected resources: ${references.join(", ")}`);
+  }
+  if (/@import|url\s*\(/i.test(css)) {
+    throw new Error(`${browser}: popup.css must not load other resources`);
+  }
+}
 
 async function walk(relativeDirectory) {
   const absoluteDirectory = path.join(root, relativeDirectory);
@@ -64,6 +107,9 @@ async function walk(relativeDirectory) {
 function verifyManifest(browser, manifest) {
   if (manifest.manifest_version !== 3) throw new Error(`${browser}: manifest_version must be 3`);
   if (manifest.incognito !== "not_allowed") throw new Error(`${browser}: private browsing must be disabled`);
+  if (JSON.stringify(manifest.action) !== JSON.stringify(expectedAction)) {
+    throw new Error(`${browser}: action must be exactly the packaged popup and icons`);
+  }
   for (const key of forbiddenManifestKeys) {
     if (Object.hasOwn(manifest, key)) throw new Error(`${browser}: forbidden manifest key ${key}`);
   }
@@ -101,7 +147,8 @@ function verifyManifest(browser, manifest) {
   }
 }
 
-const scripts = {};
+const packagedTextFiles = ["content.js", "popup.js", "popup.html", "popup.css"];
+const packages = {};
 const manifests = {};
 for (const browser of ["chromium", "firefox"]) {
   const packageRoot = path.join(root, "dist", browser);
@@ -113,17 +160,28 @@ for (const browser of ["chromium", "firefox"]) {
   const manifest = JSON.parse(await readFile(path.join(packageRoot, "manifest.json"), "utf8"));
   verifyManifest(browser, manifest);
   manifests[browser] = manifest;
-  scripts[browser] = await readFile(path.join(packageRoot, "content.js"), "utf8");
+  packages[browser] = {};
+  for (const name of packagedTextFiles) {
+    packages[browser][name] = await readFile(path.join(packageRoot, name), "utf8");
+  }
 
-  for (const [pattern, label] of forbiddenRuntimePatterns) {
-    if (pattern.test(scripts[browser])) {
-      throw new Error(`${browser}: runtime references forbidden capability: ${label}`);
+  for (const name of ["content.js", "popup.js", "popup.html", "popup.css"]) {
+    for (const [pattern, label] of forbiddenRuntimePatterns) {
+      if (pattern.test(packages[browser][name])) {
+        throw new Error(`${browser}: ${name} references forbidden capability: ${label}`);
+      }
     }
   }
+  for (const name of ["content.js", "popup.js"]) {
+    verifyExtensionApiUse(browser, name, packages[browser][name]);
+  }
+  verifyPopupDocument(browser, packages[browser]["popup.html"], packages[browser]["popup.css"]);
 }
 
-if (scripts.chromium !== scripts.firefox) {
-  throw new Error("Chromium and Firefox functional code diverged");
+for (const name of packagedTextFiles) {
+  if (packages.chromium[name] !== packages.firefox[name]) {
+    throw new Error(`Chromium and Firefox functional code diverged in ${name}`);
+  }
 }
 
 const packageJson = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"));

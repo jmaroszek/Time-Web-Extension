@@ -14,7 +14,7 @@ Pull request [[https://github.com/:TIME_URL_V1]]
 
 The extension does not read the page path, and never includes paths, query parameters, or fragments. Every page of one site produces the same marker. Time desktop derives the website domain from this suffix and immediately discards the raw origin.
 
-The behavioral contract is enforced rather than described: `scripts/verify-package.mjs` rejects a package that gains a permission, a host, a background process, or any storage, network, or telemetry capability, and the test suite covers the marker grammar against the shared fixture both this extension and Time parse.
+The behavioral contract is enforced rather than described: `scripts/verify-package.mjs` rejects a package that gains a permission, a host, a background process, an extension API call beyond the popup's status question, or any storage, network, or telemetry capability, and the test suite covers the marker grammar against the shared fixture both this extension and Time parse.
 
 ## What it does
 
@@ -23,6 +23,12 @@ The behavioral contract is enforced rather than described: `scripts/verify-packa
 - Writes one versioned, terminal marker to `document.title`.
 - Follows full navigation, SPA navigation, back/forward restoration, title changes, focus, and visibility changes.
 - Polls the visible page's reduced location every 500 ms and does not poll hidden pages.
+- Has a toolbar button whose popup says whether the current tab is marked, and
+  for which site. The popup looks up only the active tab's ID and asks that
+  tab's own content script, which answers with the origin already in the
+  title; the popup never reads the tab's address.
+  Having an action is also what keeps Chromium browsers and Firefox from
+  graying the extension out in their extensions menus.
 
 The extension has one shared functional implementation for Chrome, Edge, Brave, Opera, and Firefox.
 
@@ -33,7 +39,7 @@ The extension has one shared functional implementation for Chrome, Edge, Brave, 
 - No storage, cookies, history, tab enumeration, native messaging, or filesystem access.
 - No network requests, remote resources, telemetry, advertising, or analytics.
 - No page-content, form, password, iframe, path, query-string, or fragment inspection.
-- No popup, options page, account, or settings.
+- No options page, account, or settings. The popup only reports the current tab.
 - No private/incognito operation.
 - No support for local files, browser-internal pages, extension pages, or other protocols.
 
@@ -110,7 +116,7 @@ Optional environment variables:
 
 ## Build outputs
 
-`npm run build` produces two unpacked packages from the same bundled content script:
+`npm run build` produces two unpacked packages from the same bundled content script and popup:
 
 ```text
 dist/chromium/

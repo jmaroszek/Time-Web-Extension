@@ -5,11 +5,16 @@ import { describe, expect, it } from "vitest";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-async function sourceText(): Promise<string> {
+async function sourceFiles(): Promise<Map<string, string>> {
   const sourceDirectory = path.join(root, "src");
-  const names = (await readdir(sourceDirectory)).filter((name) => name.endsWith(".ts"));
-  return (await Promise.all(names.map((name) => readFile(path.join(sourceDirectory, name), "utf8"))))
-    .join("\n");
+  const names = (await readdir(sourceDirectory)).filter((name) => /\.(?:ts|html|css)$/.test(name));
+  return new Map(await Promise.all(names.map(async (name) =>
+    [name, await readFile(path.join(sourceDirectory, name), "utf8")] as const
+  )));
+}
+
+async function sourceText(): Promise<string> {
+  return [...(await sourceFiles()).values()].join("\n");
 }
 
 describe("privacy surface", () => {
@@ -21,7 +26,14 @@ describe("privacy surface", () => {
       expect(manifest.permissions).toBeUndefined();
       expect(manifest.host_permissions).toBeUndefined();
       expect(manifest.background).toBeUndefined();
-      expect(manifest.action).toBeUndefined();
+      // The action exists so browsers list the extension as active; it opens
+      // the packaged popup and nothing else.
+      expect(manifest.action).toEqual({
+        default_popup: "popup.html",
+        default_icon: { 16: "icons/icon-16.png", 32: "icons/icon-32.png" }
+      });
+      expect(manifest.optional_permissions).toBeUndefined();
+      expect(manifest.optional_host_permissions).toBeUndefined();
       expect(manifest.incognito).toBe("not_allowed");
       expect(manifest.content_scripts).toHaveLength(1);
       expect(manifest.content_scripts[0]).toMatchObject({
@@ -68,13 +80,47 @@ describe("privacy surface", () => {
       "sessionStorage",
       "indexedDB",
       "document.cookie",
-      "chrome.tabs",
       "browser.tabs",
+      "browser.runtime",
+      "chrome.storage",
+      "chrome.history",
+      "chrome.scripting",
+      "chrome.webRequest",
+      "chrome.webNavigation",
+      "chrome.cookies",
+      "chrome.runtime.sendMessage",
+      "chrome.runtime.connect",
+      "onMessageExternal",
       "nativeMessaging",
       "telemetry",
       "analytics"
     ]) {
       expect(source).not.toContain(forbidden);
+    }
+  });
+
+  it("confines extension API calls to the popup's tab lookup and the status reply", async () => {
+    const references = new Map<string, Set<string>>();
+    for (const [name, text] of await sourceFiles()) {
+      if (name.endsWith(".d.ts")) continue;
+      const code = text.replace(/^\s*\/\/.*$/gm, "");
+      for (const [reference] of code.matchAll(/\bchrome(?:\.[A-Za-z]+){1,2}/g)) {
+        references.set(name, (references.get(name) ?? new Set()).add(reference));
+      }
+    }
+    expect(Object.fromEntries([...references].map(([name, set]) => [name, [...set].sort()])))
+      .toEqual({
+        "content.ts": ["chrome.runtime.id", "chrome.runtime.onMessage"],
+        "popup-main.ts": ["chrome.runtime.lastError", "chrome.tabs.query", "chrome.tabs.sendMessage"]
+      });
+  });
+
+  it("asks the tab for its status without reading the tab's address", async () => {
+    const popup = (await sourceFiles()).get("popup-main.ts") ?? "";
+    // Without the "tabs" permission the browser withholds these fields anyway;
+    // the popup must not depend on them, or it would come to need one.
+    for (const field of [".url", ".pendingUrl", ".title", ".favIconUrl"]) {
+      expect(popup).not.toContain(field);
     }
   });
 

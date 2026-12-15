@@ -11,3 +11,10 @@ export const POLL_INTERVAL_MS = 500;
 
 export const SUPPORTED_PROTOCOLS = new Set(["http:", "https:"]);
 
+
+// The one message the popup sends a tab. Versioned like the marker, so a popup
+// and a content script from different releases fail closed instead of guessing.
+export const STATUS_REQUEST_TYPE = "time-web-extension/tab-status-v1";
+// A tab that never answers (a frozen or discarded page) must not leave the popup
+// saying nothing.
+export const STATUS_TIMEOUT_MS = 1_000;
