@@ -1,0 +1,3 @@
+# Time keeps a byte-identical copy of this fixture, and both repositories compare
+# the two exactly, so a CRLF checkout would read as drift.
+tests/fixtures/protocol.json text eol=lf
