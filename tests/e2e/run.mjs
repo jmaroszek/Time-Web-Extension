@@ -245,14 +245,22 @@ async function runFirefoxPopupScenarios(driver, fixture) {
       chrome.tabs.query({}, (tabs) => {
         const other = tabs.find((tab) => tab.id !== self.id);
         chrome.tabs.sendMessage(other.id, { type: "time-web-extension/tab-status-v1" }, (answer) => {
-          done({ answer: answer ?? null, error: chrome.runtime.lastError?.message ?? null });
+          const lastError = chrome.runtime.lastError;
+          done({
+            answer: answer ?? null,
+            error: lastError?.message ?? null,
+            // Firefox leaves null here after a call that worked, where Chrome
+            // leaves undefined; the popup must read both as success.
+            noErrorValue: lastError === null ? "null" : typeof lastError
+          });
         });
       });
     });
   `);
   assert.deepEqual(reply, {
     answer: { reducedUrl: `${fixture.httpsOrigin}/`, marking: true },
-    error: null
+    error: null,
+    noErrorValue: "null"
   });
 
   await driver.close();

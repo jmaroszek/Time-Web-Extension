@@ -4,7 +4,7 @@
 declare namespace chrome {
   namespace runtime {
     const id: string;
-    const lastError: { message?: string } | undefined;
+    const lastError: { message?: string } | null | undefined;
     const onMessage: import("./status").MessageEvent;
   }
   namespace tabs {

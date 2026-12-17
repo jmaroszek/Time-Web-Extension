@@ -1,6 +1,6 @@
 {
   "name": "time-web-extension",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "description": "Privacy-reduced website integration for the local Time desktop app.",
   "license": "MIT",

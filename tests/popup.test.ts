@@ -4,6 +4,8 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  callbackTabsApi,
+  type CallbackChrome,
   CHECKING_VIEW,
   describeTab,
   displaySite,
@@ -159,6 +161,56 @@ describe("fetchActiveTabStatus", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+// A stand-in for the `chrome` namespace. `noError` is what each browser leaves
+// in lastError after a call that worked: undefined in Chrome, null in Firefox.
+function fakeChrome(
+  noError: null | undefined,
+  options: { failQuery?: boolean; failMessage?: boolean } = {}
+): CallbackChrome & { sent: Array<{ tabId: number; message: unknown }> } {
+  const runtime: { lastError: { message?: string } | null | undefined } = { lastError: noError };
+  const sent: Array<{ tabId: number; message: unknown }> = [];
+  const call = <T>(fail: boolean | undefined, callback: (value: T) => void, value: T) => {
+    runtime.lastError = fail ? { message: "Receiving end does not exist." } : noError;
+    callback(value);
+    runtime.lastError = noError;
+  };
+  return {
+    runtime,
+    sent,
+    tabs: {
+      query: (_queryInfo, callback) => call(options.failQuery, callback, options.failQuery ? [] : [{ id: 7 }]),
+      sendMessage: (tabId, message, callback) => {
+        sent.push({ tabId, message });
+        call(options.failMessage, callback, options.failMessage ? undefined : { reducedUrl: "https://www.youtube.com/", marking: true });
+      }
+    }
+  };
+}
+
+describe("callbackTabsApi", () => {
+  it.each([
+    ["Firefox", null],
+    ["Chrome", undefined]
+  ] as const)("reads a marked tab in %s", async (_browser, noError) => {
+    const api = fakeChrome(noError);
+    const view = describeTab(await fetchActiveTabStatus(callbackTabsApi(api)), false);
+    expect(api.sent).toEqual([{ tabId: 7, message: STATUS_REQUEST }]);
+    expect(view.state).toBe("marking");
+    expect(view.site).toBe("youtube.com");
+  });
+
+  it.each([null, undefined])("treats a failed message as no answer (no-error value %s)", async (noError) => {
+    const api = fakeChrome(noError, { failMessage: true });
+    expect(await fetchActiveTabStatus(callbackTabsApi(api))).toBeNull();
+  });
+
+  it.each([null, undefined])("gives up when the tab query fails (no-error value %s)", async (noError) => {
+    const api = fakeChrome(noError, { failQuery: true });
+    expect(await fetchActiveTabStatus(callbackTabsApi(api))).toBeNull();
+    expect(api.sent).toEqual([]);
   });
 });
 

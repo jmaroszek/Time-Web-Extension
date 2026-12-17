@@ -94,6 +94,39 @@ export type TabsApi = {
   requestStatus(tabId: number, message: unknown): Promise<unknown>;
 };
 
+// The slice of the `chrome` namespace the popup calls. Neither call needs a
+// permission: without "tabs", the active tab comes back with its ID only, never
+// its address or title.
+export type CallbackChrome = {
+  runtime: { readonly lastError?: { message?: string } | null | undefined };
+  tabs: {
+    query(queryInfo: { active: true; currentWindow: true }, callback: (tabs: Array<{ id?: number }>) => void): void;
+    sendMessage(tabId: number, message: unknown, callback: (reply: unknown) => void): void;
+  };
+};
+
+// Callback forms, because Firefox's `chrome` namespace does not promise them.
+// After a call that worked, Chrome leaves `lastError` undefined and Firefox
+// sets it to null, so only a value means a failure. Testing for undefined alone
+// made every Firefox answer look like an unreachable tab.
+export function callbackTabsApi(api: CallbackChrome): TabsApi {
+  const failed = (): boolean => api.runtime.lastError != null;
+  return {
+    activeTabId: () => new Promise((resolve) => {
+      api.tabs.query({ active: true, currentWindow: true }, (found) => {
+        resolve(failed() ? null : found[0]?.id ?? null);
+      });
+    }),
+    requestStatus: (tabId, message) => new Promise((resolve) => {
+      api.tabs.sendMessage(tabId, message, (reply) => {
+        // No content script in the tab sets lastError; reading it is what keeps
+        // the browser from logging an unchecked error.
+        resolve(failed() ? null : reply);
+      });
+    })
+  };
+}
+
 function withTimeout<T>(promise: Promise<T>, fallback: T, timeoutMs: number): Promise<T> {
   return new Promise((resolve) => {
     const timer = setTimeout(() => resolve(fallback), timeoutMs);
