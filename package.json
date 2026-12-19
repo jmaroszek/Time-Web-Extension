@@ -39,6 +39,7 @@
   "overrides": {
     "adm-zip": "0.6.1",
     "image-size": "2.0.3",
-    "shell-quote": "1.11.0"
+    "shell-quote": "1.11.0",
+    "css-what": "^8.1.0"
   }
 }
